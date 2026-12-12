@@ -8,6 +8,7 @@ import { execFile, spawn } from 'node:child_process'
 const LOG_PREFIX = '[desktop-silent]'
 const APP_EXE_NAME = 'ai-draw-app.exe'
 const LAUNCH_CONFIG_FILE = 'launch.local.json'
+const POISON_WEBVIEW2_DIR_NAME = 'poison-webview2-env'
 
 const state = {
   stopping: false,
@@ -95,12 +96,15 @@ function prepareRunDir(appDir, tempDir, instance, dataDir) {
   return { runDir, exePath }
 }
 
-function launchApp(runDir, exePath, cdpPort) {
+function launchApp(runDir, exePath, cdpPort, tempDir) {
+  const poisonWebView2Dir = path.join(tempDir, POISON_WEBVIEW2_DIR_NAME)
+  fs.rmSync(poisonWebView2Dir, { recursive: true, force: true })
   const child = spawn(exePath, ['--fw-launched', '--fw-action', 'hide'], {
     cwd: runDir,
     env: {
       ...process.env,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
+      WEBVIEW2_USER_DATA_FOLDER: poisonWebView2Dir,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -137,7 +141,7 @@ function main() {
   }
 
   const { runDir, exePath } = prepareRunDir(sourceAppDir, tempDir, instance, dataDir)
-  launchApp(runDir, exePath, cdpPort)
+  launchApp(runDir, exePath, cdpPort, tempDir)
 }
 
 try {
