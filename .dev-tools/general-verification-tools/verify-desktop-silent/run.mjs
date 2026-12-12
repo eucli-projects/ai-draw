@@ -15,6 +15,7 @@ const REPORT_NAME = 'verify-desktop-silent.report.json'
 const SCREENSHOT_NAME = 'desktop-silent-verified.png'
 const REPORT_MARKER = 'desktop-silent-report-ok'
 const APP_EXE_NAME = 'ai-draw-app.exe'
+const POISON_WEBVIEW2_DIR_NAME = 'poison-webview2-env'
 const APP_PAGE_URL_PATTERN = /^http:\/\/(tauri\.localhost|127\.0\.0\.1)(?::\d+)?(\/|$)/i
 const INFRA_WINDOW_CLASSES = ['Tao Thread Event Target', 'IME', 'MSCTFIME UI']
 
@@ -283,14 +284,20 @@ foreach ($proc in Get-CimInstance Win32_Process) {
 const WEBVIEW2_PROCESS_SCRIPT_TEMPLATE = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-$dataDir = __DATA_DIR__
-$procs = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object {
-  $_.CommandLine -and $_.CommandLine.IndexOf($dataDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+$expectedDir = __EXPECTED_WEBVIEW2_DIR__
+$poisonDir = __POISON_WEBVIEW2_DIR__
+$allProcs = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'")
+$procs = @($allProcs | Where-Object {
+  $_.CommandLine -and $_.CommandLine.IndexOf($expectedDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+})
+$poisonProcs = @($allProcs | Where-Object {
+  $_.CommandLine -and $_.CommandLine.IndexOf($poisonDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
 })
 $sample = ''
 if ($procs.Count -gt 0) { $sample = [string]$procs[0].CommandLine; if ($sample.Length -gt 400) { $sample = $sample.Substring(0, 400) } }
 [pscustomobject]@{
   count = $procs.Count
+  poisonCount = $poisonProcs.Count
   sampleCommandLine = $sample
 } | ConvertTo-Json -Compress -Depth 4
 `
@@ -311,8 +318,11 @@ function residualProcessScript(appRoot, dataDir) {
   return renderScript(RESIDUAL_PROCESS_SCRIPT_TEMPLATE, { __APP_ROOT__: appRoot, __DATA_DIR__: dataDir })
 }
 
-function webview2ProcessScript(dataDir) {
-  return renderScript(WEBVIEW2_PROCESS_SCRIPT_TEMPLATE, { __DATA_DIR__: dataDir })
+function webview2ProcessScript(expectedWebView2Dir, poisonWebView2Dir) {
+  return renderScript(WEBVIEW2_PROCESS_SCRIPT_TEMPLATE, {
+    __EXPECTED_WEBVIEW2_DIR__: expectedWebView2Dir,
+    __POISON_WEBVIEW2_DIR__: poisonWebView2Dir,
+  })
 }
 
 function isHiddenWindowState(state) {
@@ -339,15 +349,38 @@ async function waitHiddenWindows(appRoot) {
   throw new Error(`静默窗口核验超时：${JSON.stringify(last)}`)
 }
 
-async function assertWebView2Process(dataDir) {
+async function assertWebView2Process(dataDir, tempDir) {
+  const expectedWebView2Dir = path.join(dataDir, 'webview2')
+  const poisonWebView2Dir = path.join(tempDir, POISON_WEBVIEW2_DIR_NAME)
   const deadline = Date.now() + 30000
   let last = null
   while (Date.now() < deadline) {
-    last = await runPowerShellJson(webview2ProcessScript(dataDir), 'WebView2 进程核验')
-    if (Number(last?.count) > 0) return last
+    last = await runPowerShellJson(
+      webview2ProcessScript(expectedWebView2Dir, poisonWebView2Dir),
+      'WebView2 进程核验',
+    )
+    if (Number(last?.poisonCount) > 0) {
+      throw new Error(
+        `检测到 msedgewebview2.exe 使用了被污染的环境变量目录 ${poisonWebView2Dir}：${JSON.stringify(last)}`,
+      )
+    }
+    if (Number(last?.count) > 0) {
+      if (fs.existsSync(poisonWebView2Dir)) {
+        throw new Error(`被污染的 WEBVIEW2_USER_DATA_FOLDER 目录不应被创建：${poisonWebView2Dir}`)
+      }
+      return {
+        ...last,
+        expectedWebView2Dir,
+        poisonWebView2Dir,
+        poisonDirCreated: false,
+      }
+    }
     await sleep(500)
   }
-  throw new Error(`未发现指向租约数据目录的 msedgewebview2.exe：${JSON.stringify(last)}`)
+  if (fs.existsSync(poisonWebView2Dir)) {
+    throw new Error(`被污染的 WEBVIEW2_USER_DATA_FOLDER 目录被错误创建：${poisonWebView2Dir}`)
+  }
+  throw new Error(`未发现指向 ${expectedWebView2Dir} 的 msedgewebview2.exe：${JSON.stringify(last)}`)
 }
 
 async function fetchJsonUrl(url, timeoutMs) {
@@ -606,7 +639,7 @@ async function runInner() {
     report.checks.hiddenWindows = await waitHiddenWindows(appRoot)
 
     log('核验 WebView2 数据目录')
-    report.checks.webview2 = await assertWebView2Process(dataDir)
+    report.checks.webview2 = await assertWebView2Process(dataDir, tempDir)
 
     let driver = 'playwright'
     try {
@@ -730,6 +763,11 @@ async function runInner() {
     const shotStat = fs.statSync(screenshotPath)
     report.screenshotBytes = shotStat.size
     if (shotStat.size <= 1024) throw new Error(`真机截图文件过小（${shotStat.size} 字节）`)
+
+    const poisonWebView2Dir = path.join(tempDir, POISON_WEBVIEW2_DIR_NAME)
+    if (fs.existsSync(poisonWebView2Dir)) {
+      throw new Error(`被污染的 WEBVIEW2_USER_DATA_FOLDER 目录在运行期间被创建：${poisonWebView2Dir}`)
+    }
 
     report.checks.driver = driver
     report.ok = true

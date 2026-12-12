@@ -12,6 +12,8 @@
   "app": {
     "windows": [
       {
+        "label": "main",
+        "create": false,
         "title": "AI Draw Dev",
         "width": 1080,
         "height": 720,
