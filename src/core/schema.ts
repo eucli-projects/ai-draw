@@ -81,25 +81,22 @@ export function defaultProvider(): AiDrawProvider {
 export function defaultComfyProvider(overrides?: Partial<AiDrawComfyProvider>): AiDrawComfyProvider {
   return normalizeComfyProvider({
     id: id('cprov'),
-    name: '云端 ComfyUI (18188)',
-    baseUrl: 'http://127.0.0.1:18188',
+    name: '默认 ComfyUI',
+    baseUrl: 'http://127.0.0.1:8188',
     apiKey: '',
     ...(overrides || {}),
   })
 }
 
 export function defaultComfyProviders(): AiDrawComfyProvider[] {
-  return [
-    defaultComfyProvider({ name: '云端 ComfyUI (18188)', baseUrl: 'http://127.0.0.1:18188' }),
-    defaultComfyProvider({ name: '本地 ComfyUI (8188)', baseUrl: 'http://127.0.0.1:8188' }),
-  ]
+  return [defaultComfyProvider()]
 }
 
 export function normalizeComfyProvider(p: any): AiDrawComfyProvider {
   const out: any = p && typeof p === 'object' ? { ...p } : {}
   out.id = String(out.id || '').trim() || id('cprov')
   out.name = String(out.name || 'ComfyUI 供应商').trim() || 'ComfyUI 供应商'
-  out.baseUrl = trimSlash(String(out.baseUrl || 'http://127.0.0.1:18188'))
+  out.baseUrl = trimSlash(String(out.baseUrl ?? ''))
   out.apiKey = String(out.apiKey || '')
   return out as AiDrawComfyProvider
 }
