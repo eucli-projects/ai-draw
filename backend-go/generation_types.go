@@ -5,6 +5,7 @@ import "context"
 const (
 	generationModeNormal    = "normal"
 	generationModeLocalEdit = "local-edit"
+	generationModeComfyUI   = "comfyui"
 
 	generationStatusPending   = "pending"
 	generationStatusRunning   = "running"
@@ -16,7 +17,43 @@ const (
 	protocolKindImages      = "images"
 	protocolKindImagesEdits = "images-edits"
 	protocolKindChat        = "chat"
+	protocolKindComfyUI     = "comfyui"
 )
+
+type comfyProviderConfig struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	BaseURL string `json:"baseUrl"`
+	APIKey  string `json:"apiKey"`
+}
+
+type comfyUploadImageInput struct {
+	Key       string `json:"key"`
+	NodeID    string `json:"nodeId"`
+	InputName string `json:"inputName"`
+	Name      string `json:"name"`
+	DataURL   string `json:"dataUrl"`
+}
+
+type createComfyGenerationRequest struct {
+	Provider          comfyProviderConfig     `json:"provider"`
+	WorkflowName      string                  `json:"workflowName"`
+	PromptSummary     string                  `json:"promptSummary"`
+	PromptPayload     map[string]any          `json:"promptPayload"`
+	UploadImages      []comfyUploadImageInput `json:"uploadImages"`
+	AutoSave          bool                    `json:"autoSave"`
+	PreserveSubfolder bool                    `json:"preserveSubfolder"`
+	DebugMode         bool                    `json:"debugMode"`
+	RequestTimeoutSec int                     `json:"requestTimeoutSec"`
+}
+
+type comfyOutputImage struct {
+	Subfolder string
+	Filename  string
+	Mime      string
+	Data      []byte
+	DataURL   string
+}
 
 type generationProvider struct {
 	ID               string   `json:"id"`
@@ -126,6 +163,7 @@ type imageGenerationInput struct {
 	Mode   string
 	Normal *createNormalGenerationRequest
 	Local  *createLocalEditGenerationRequest
+	Comfy  *createComfyGenerationRequest
 }
 
 func (input imageGenerationInput) provider() generationProvider {
@@ -139,6 +177,9 @@ func (input imageGenerationInput) provider() generationProvider {
 }
 
 func (input imageGenerationInput) autoSave() bool {
+	if input.Comfy != nil {
+		return input.Comfy.AutoSave
+	}
 	if input.Local != nil {
 		return input.Local.AutoSave
 	}
@@ -150,6 +191,7 @@ func (input imageGenerationInput) autoSave() bool {
 
 type imageGenerationResult struct {
 	ImageDataURL string
+	ComfyOutputs []comfyOutputImage
 	Debug        *generationDebugRecord
 }
 

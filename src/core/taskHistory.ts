@@ -6,7 +6,7 @@ export type AiDrawTaskHistoryStatus = 'pending' | 'succeeded' | 'failed' | 'canc
 export type AiDrawTaskHistoryItem = {
   id: string
   taskId: string
-  mode: 'normal' | 'local-edit'
+  mode: 'normal' | 'local-edit' | 'comfyui'
   requestAt: number
   updatedAt: number
   providerId: string
@@ -51,10 +51,13 @@ function normalizeTaskHistoryItem(raw: any): AiDrawTaskHistoryItem | null {
   const status = normalizeTaskHistoryStatus((raw as any).status)
   const successRaw = (raw as any).success
 
+  const rawMode = String((raw as any).mode || '').trim()
+  const mode: AiDrawTaskHistoryItem['mode'] =
+    rawMode === 'local-edit' ? 'local-edit' : rawMode === 'comfyui' ? 'comfyui' : 'normal'
   return {
     id: String((raw as any).id || '').trim(),
     taskId: String((raw as any).taskId || '').trim(),
-    mode: String((raw as any).mode || '').trim() === 'local-edit' ? 'local-edit' : 'normal',
+    mode,
     requestAt: Number.isFinite(requestAtRaw) && requestAtRaw > 0 ? requestAtRaw : Date.now(),
     updatedAt: Number.isFinite(updatedAtRaw) && updatedAtRaw > 0 ? updatedAtRaw : Number.isFinite(requestAtRaw) && requestAtRaw > 0 ? requestAtRaw : Date.now(),
     providerId: String((raw as any).providerId || '').trim(),

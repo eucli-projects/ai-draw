@@ -12,7 +12,15 @@ export const MIN_REQUEST_TIMEOUT_SEC = 5
 
 export const UI_MODE_NORMAL = 'normal' as const
 export const UI_MODE_LOCAL_EDIT = 'local-edit' as const
-export type UiMode = typeof UI_MODE_NORMAL | typeof UI_MODE_LOCAL_EDIT
+export const UI_MODE_COMFYUI = 'comfyui' as const
+export type UiMode = typeof UI_MODE_NORMAL | typeof UI_MODE_LOCAL_EDIT | typeof UI_MODE_COMFYUI
+
+export type AiDrawComfyProvider = {
+  id: string
+  name: string
+  baseUrl: string
+  apiKey: string
+}
 
 export type AiDrawProvider = {
   id: string
@@ -39,6 +47,8 @@ export type AiDrawSettings = {
   pendingTaskId: string
   activeProviderId: string
   providers: AiDrawProvider[]
+  activeComfyProviderId: string
+  comfyProviders: AiDrawComfyProvider[]
 }
 
 export type PromptLibraryPrompt = { id: string; text: string; at: number }
@@ -68,8 +78,35 @@ export function defaultProvider(): AiDrawProvider {
   })
 }
 
+export function defaultComfyProvider(overrides?: Partial<AiDrawComfyProvider>): AiDrawComfyProvider {
+  return normalizeComfyProvider({
+    id: id('cprov'),
+    name: '云端 ComfyUI (18188)',
+    baseUrl: 'http://127.0.0.1:18188',
+    apiKey: '',
+    ...(overrides || {}),
+  })
+}
+
+export function defaultComfyProviders(): AiDrawComfyProvider[] {
+  return [
+    defaultComfyProvider({ name: '云端 ComfyUI (18188)', baseUrl: 'http://127.0.0.1:18188' }),
+    defaultComfyProvider({ name: '本地 ComfyUI (8188)', baseUrl: 'http://127.0.0.1:8188' }),
+  ]
+}
+
+export function normalizeComfyProvider(p: any): AiDrawComfyProvider {
+  const out: any = p && typeof p === 'object' ? { ...p } : {}
+  out.id = String(out.id || '').trim() || id('cprov')
+  out.name = String(out.name || 'ComfyUI 供应商').trim() || 'ComfyUI 供应商'
+  out.baseUrl = trimSlash(String(out.baseUrl || 'http://127.0.0.1:18188'))
+  out.apiKey = String(out.apiKey || '')
+  return out as AiDrawComfyProvider
+}
+
 export function defaultSettings(): AiDrawSettings {
   const p = defaultProvider()
+  const comfyList = defaultComfyProviders()
   return {
     version: AI_DRAW_VERSION,
     autoSave: true,
@@ -83,6 +120,8 @@ export function defaultSettings(): AiDrawSettings {
     pendingTaskId: '',
     activeProviderId: p.id,
     providers: [p],
+    activeComfyProviderId: comfyList[0].id,
+    comfyProviders: comfyList,
   }
 }
 
@@ -167,7 +206,9 @@ export function normalizeProvider(p: any): AiDrawProvider {
 
 export function normalizeUiMode(raw: any): UiMode {
   const v = String(raw || '').trim()
-  return v === UI_MODE_LOCAL_EDIT ? UI_MODE_LOCAL_EDIT : UI_MODE_NORMAL
+  if (v === UI_MODE_LOCAL_EDIT) return UI_MODE_LOCAL_EDIT
+  if (v === UI_MODE_COMFYUI) return UI_MODE_COMFYUI
+  return UI_MODE_NORMAL
 }
 
 function migrateLegacySettings(s: any): AiDrawSettings {
@@ -221,6 +262,11 @@ export function normalizeSettings(raw: any): AiDrawSettings {
 
   const pid = String(d.activeProviderId || '')
   out.activeProviderId = out.providers.some((x) => x.id === pid) ? pid : out.providers[0].id
+
+  const rawComfy = Array.isArray(d.comfyProviders) ? d.comfyProviders.map(normalizeComfyProvider) : []
+  out.comfyProviders = rawComfy.length ? rawComfy : defaultComfyProviders()
+  const cpid = String(d.activeComfyProviderId || '')
+  out.activeComfyProviderId = out.comfyProviders.some((x) => x.id === cpid) ? cpid : out.comfyProviders[0].id
   return out
 }
 

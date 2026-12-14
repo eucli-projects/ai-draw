@@ -1,10 +1,15 @@
 import type {
+  AiDrawComfyProvider,
+  AiDrawCreateComfyGenerationRequest,
   AiDrawCreateLocalEditGenerationRequest,
   AiDrawCreateNormalGenerationRequest,
   AiDrawGenerationEvent,
   AiDrawGenerationTask,
   AiDrawSettings,
   AiDrawTaskHistoryItem,
+  ComfyObjectInfoResult,
+  ComfyPingResult,
+  ComfyWorkflowLibraryV1,
   PromptLibraryV1,
   RefLibraryIndexV1,
 } from '../shared/domain'
@@ -63,6 +68,16 @@ export type AiDrawGateway = {
     write: (index: RefLibraryIndexV1) => Promise<void>
   }
 
+  comfyWorkflowsStore?: {
+    read: () => Promise<ComfyWorkflowLibraryV1 | null>
+    write: (library: ComfyWorkflowLibraryV1) => Promise<void>
+  }
+
+  comfyui?: {
+    ping: (provider: AiDrawComfyProvider) => Promise<ComfyPingResult>
+    objectInfo: (provider: AiDrawComfyProvider, nodeTypes?: string[]) => Promise<ComfyObjectInfoResult>
+  }
+
   outputImages: {
     getOutputDir: () => Promise<string>
     pickOutputDir: () => Promise<string | null>
@@ -86,6 +101,7 @@ export type AiDrawGateway = {
   generation: {
     createNormal: (req: AiDrawCreateNormalGenerationRequest) => Promise<AiDrawGenerationTask[]>
     createLocalEdit: (req: AiDrawCreateLocalEditGenerationRequest) => Promise<AiDrawGenerationTask>
+    createComfy?: (req: AiDrawCreateComfyGenerationRequest) => Promise<AiDrawGenerationTask>
     get: (taskId: string) => Promise<AiDrawGenerationTask | null>
     list: (limit?: number | null) => Promise<AiDrawGenerationTask[]>
     cancel: (taskId: string) => Promise<void>

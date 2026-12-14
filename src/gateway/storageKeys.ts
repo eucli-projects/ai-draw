@@ -8,6 +8,7 @@ export const AI_DRAW_STORAGE_KEYS = {
   refLibraryIndex: 'refLibraryIndex',
   refImages: 'refImages',
   refImageHistory: 'refImageHistory',
+  comfyWorkflows: 'comfyWorkflows',
 } as const
 
 export type AiDrawStorageKey = keyof typeof AI_DRAW_STORAGE_KEYS

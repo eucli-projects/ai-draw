@@ -141,6 +141,15 @@ export async function createAiDrawDirectGateway(options: AiDrawDirectGatewayOpti
       read: () => direct.invoke(AI_DRAW_DIRECT_METHOD.referenceLibraryRead, {}),
       write: (index) => direct.invoke(AI_DRAW_DIRECT_METHOD.referenceLibraryWrite, { index }),
     },
+    comfyWorkflowsStore: {
+      read: () => direct.invoke(AI_DRAW_DIRECT_METHOD.comfyWorkflowsRead, {}),
+      write: (library) => direct.invoke(AI_DRAW_DIRECT_METHOD.comfyWorkflowsWrite, { library }),
+    },
+    comfyui: {
+      ping: (provider) => direct.invoke(AI_DRAW_DIRECT_METHOD.comfyPing, { provider }, { timeoutMs: 12000 }),
+      objectInfo: (provider, nodeTypes) =>
+        direct.invoke(AI_DRAW_DIRECT_METHOD.comfyObjectInfo, { provider, nodeTypes: nodeTypes || [] }, { timeoutMs: 25000 }),
+    },
     outputImages: {
       getOutputDir: async () => (await direct.invoke<{ outputDir: string }>(AI_DRAW_DIRECT_METHOD.outputImagesGetOutputDir, {})).outputDir,
       pickOutputDir: async () => {
@@ -177,6 +186,7 @@ export async function createAiDrawDirectGateway(options: AiDrawDirectGatewayOpti
     generation: {
       createNormal: async (request) => (await direct.invoke<{ tasks: any[] }>(AI_DRAW_DIRECT_METHOD.generationCreateNormal, { request }, { timeoutMs: 15000 })).tasks,
       createLocalEdit: async (request) => (await direct.invoke<{ task: any }>(AI_DRAW_DIRECT_METHOD.generationCreateLocalEdit, { request }, { timeoutMs: 15000 })).task,
+      createComfy: async (request) => (await direct.invoke<{ task: any }>(AI_DRAW_DIRECT_METHOD.generationCreateComfy, { request }, { timeoutMs: 20000 })).task,
       get: async (taskId) => (await direct.invoke<{ task: any }>(AI_DRAW_DIRECT_METHOD.generationGet, { taskId })).task,
       list: async (limit) => (await direct.invoke<{ tasks: any[] }>(AI_DRAW_DIRECT_METHOD.generationList, { limit })).tasks,
       cancel: (taskId) => direct.invoke(AI_DRAW_DIRECT_METHOD.generationCancel, { taskId }),

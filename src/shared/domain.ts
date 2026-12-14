@@ -1,10 +1,19 @@
-export type { AiDrawProvider, AiDrawSettings, PromptLibraryV1, RefLibraryIndexV1 } from '../core/schema'
+export type { AiDrawComfyProvider, AiDrawProvider, AiDrawSettings, PromptLibraryV1, RefLibraryIndexV1 } from '../core/schema'
+export type {
+  ComfyObjectInfoResult,
+  ComfyPingResult,
+  ComfyUploadImageInput,
+  ComfyWorkflowLibraryV1,
+  ComfyWorkflowNode,
+  ComfyWorkflowTemplate,
+} from '../core/comfyui'
 export type { AiDrawTaskHistoryItem } from '../core/taskHistory'
 
-import type { AiDrawProvider } from '../core/schema'
+import type { AiDrawComfyProvider, AiDrawProvider } from '../core/schema'
+import type { ComfyUploadImageInput, ComfyWorkflowNode } from '../core/comfyui'
 
 export type AiDrawGenerationStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'canceling'
-export type AiDrawGenerationMode = 'normal' | 'local-edit'
+export type AiDrawGenerationMode = 'normal' | 'local-edit' | 'comfyui'
 
 export type AiDrawGenerationDebugRecord = {
   taskId: string
@@ -12,7 +21,7 @@ export type AiDrawGenerationDebugRecord = {
   providerId: string
   providerName: string
   model: string
-  protocolKind: 'images' | 'images-edits' | 'chat'
+  protocolKind: 'images' | 'images-edits' | 'chat' | 'comfyui'
   createdAt: number
   updatedAt: number
   request: {
@@ -64,6 +73,18 @@ export type AiDrawCreateLocalEditGenerationRequest = {
   refImages: AiDrawGenerationRefImage[]
   autoSave: boolean
   shrinkRefImages: boolean
+  debugMode: boolean
+  requestTimeoutSec: number
+}
+
+export type AiDrawCreateComfyGenerationRequest = {
+  provider: AiDrawComfyProvider
+  workflowName: string
+  promptSummary: string
+  promptPayload: Record<string, ComfyWorkflowNode>
+  uploadImages: ComfyUploadImageInput[]
+  autoSave: boolean
+  preserveSubfolder: boolean
   debugMode: boolean
   requestTimeoutSec: number
 }

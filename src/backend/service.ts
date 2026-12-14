@@ -59,6 +59,11 @@ export function createAiDrawBackendService(env: AiDrawBackendEnv): AiDrawBackend
       case AI_DRAW_DIRECT_METHOD.referenceLibraryWrite:
         await shards.write('refLibraryIndex', (params as any)?.index ?? null)
         return null
+      case AI_DRAW_DIRECT_METHOD.comfyWorkflowsRead:
+        return shards.read('comfyWorkflows')
+      case AI_DRAW_DIRECT_METHOD.comfyWorkflowsWrite:
+        await shards.write('comfyWorkflows', (params as any)?.library ?? null)
+        return null
       case AI_DRAW_DIRECT_METHOD.outputImagesGetOutputDir:
         return outputImages.getOutputDir()
       case AI_DRAW_DIRECT_METHOD.outputImagesList:

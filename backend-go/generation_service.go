@@ -10,9 +10,10 @@ import (
 const maxBatchCount = 20
 
 type generationService struct {
-	registry    *taskRegistry
-	outputStore *imageStore
-	provider    imageProvider
+	registry      *taskRegistry
+	outputStore   *imageStore
+	provider      imageProvider
+	comfyProvider *comfyUIProvider
 }
 
 func newGenerationService(outputStore *imageStore, provider imageProvider, sink eventSink) *generationService {
@@ -20,9 +21,10 @@ func newGenerationService(outputStore *imageStore, provider imageProvider, sink 
 		provider = newOpenAIImageProvider(nil)
 	}
 	return &generationService{
-		registry:    newTaskRegistry(sink),
-		outputStore: outputStore,
-		provider:    provider,
+		registry:      newTaskRegistry(sink),
+		outputStore:   outputStore,
+		provider:      provider,
+		comfyProvider: newComfyUIProvider(nil),
 	}
 }
 
@@ -80,6 +82,58 @@ func (svc *generationService) createLocalEdit(params json.RawMessage) (any, erro
 	return map[string]any{"task": task}, nil
 }
 
+func (svc *generationService) createComfy(params json.RawMessage) (any, error) {
+	var payload struct {
+		Request createComfyGenerationRequest `json:"request"`
+	}
+	if err := decodeRequest(params, &payload); err != nil {
+		return nil, err
+	}
+	if err := validateComfyRequest(payload.Request); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	req := payload.Request
+	summary := strings.TrimSpace(req.PromptSummary)
+	if summary == "" {
+		summary = strings.TrimSpace(req.WorkflowName)
+	}
+	if summary == "" {
+		summary = "ComfyUI 工作流生成"
+	}
+	task := svc.registry.create(generationTaskInput{
+		Mode:         generationModeComfyUI,
+		Prompt:       summary,
+		ProviderID:   strings.TrimSpace(req.Provider.ID),
+		ProviderName: strings.TrimSpace(req.Provider.Name),
+		Model:        strings.TrimSpace(req.WorkflowName),
+		Cancel:       cancel,
+	})
+	go svc.runTask(ctx, task.ID, imageGenerationInput{TaskID: task.ID, Mode: generationModeComfyUI, Comfy: &req})
+	return map[string]any{"task": task}, nil
+}
+
+func (svc *generationService) comfyPingRPC(params json.RawMessage) (any, error) {
+	var payload struct {
+		Provider comfyProviderConfig `json:"provider"`
+	}
+	if err := decodeRequest(params, &payload); err != nil {
+		return nil, err
+	}
+	return svc.comfyProvider.ping(context.Background(), payload.Provider)
+}
+
+func (svc *generationService) comfyObjectInfoRPC(params json.RawMessage) (any, error) {
+	var payload struct {
+		Provider  comfyProviderConfig `json:"provider"`
+		NodeTypes []string            `json:"nodeTypes"`
+	}
+	if err := decodeRequest(params, &payload); err != nil {
+		return nil, err
+	}
+	return svc.comfyProvider.fetchObjectInfo(context.Background(), payload.Provider, payload.NodeTypes)
+}
+
 func (svc *generationService) get(params json.RawMessage) (any, error) {
 	payload, err := decodeMap(params)
 	if err != nil {
@@ -113,7 +167,17 @@ func (svc *generationService) dispose() {
 
 func (svc *generationService) runTask(ctx context.Context, taskID string, input imageGenerationInput) {
 	svc.registry.update(taskID, generationTaskPatch{Status: stringPtr(generationStatusRunning)})
-	result, err := svc.provider.Generate(ctx, input)
+	var (
+		result imageGenerationResult
+		err    error
+	)
+	if input.Mode == generationModeComfyUI && input.Comfy != nil {
+		result, err = svc.comfyProvider.generate(ctx, taskID, *input.Comfy, func(msg string, progress *float64) {
+			svc.registry.emitProgress(taskID, msg, progress)
+		})
+	} else {
+		result, err = svc.provider.Generate(ctx, input)
+	}
 	if err != nil {
 		status := generationStatusFailed
 		errorText := err.Error()
@@ -139,10 +203,10 @@ func (svc *generationService) runTask(ctx context.Context, taskID string, input 
 	imageDataURL := result.ImageDataURL
 	savedPath := ""
 	if input.autoSave() {
-		path, err := svc.outputStore.saveBase64(result.ImageDataURL)
-		if err != nil {
+		path, saveErr := svc.saveTaskOutputs(input, result)
+		if saveErr != nil {
 			status := generationStatusFailed
-			errorText := err.Error()
+			errorText := saveErr.Error()
 			svc.registry.update(taskID, generationTaskPatch{Status: &status, Error: &errorText, Debug: result.Debug})
 			return
 		}
@@ -151,6 +215,27 @@ func (svc *generationService) runTask(ctx context.Context, taskID string, input 
 	}
 	status := generationStatusSucceeded
 	svc.registry.update(taskID, generationTaskPatch{Status: &status, ImageDataURL: &imageDataURL, SavedPath: &savedPath, Debug: result.Debug})
+}
+
+func (svc *generationService) saveTaskOutputs(input imageGenerationInput, result imageGenerationResult) (string, error) {
+	if input.Mode == generationModeComfyUI && input.Comfy != nil && len(result.ComfyOutputs) > 0 {
+		firstSaved := ""
+		for _, out := range result.ComfyOutputs {
+			sub := ""
+			if input.Comfy.PreserveSubfolder {
+				sub = out.Subfolder
+			}
+			saved, err := svc.outputStore.saveBytesWithSubfolder(sub, out.Filename, out.Mime, out.Data)
+			if err != nil {
+				return "", err
+			}
+			if firstSaved == "" {
+				firstSaved = saved
+			}
+		}
+		return firstSaved, nil
+	}
+	return svc.outputStore.saveBase64(result.ImageDataURL)
 }
 
 func decodeRequest(raw json.RawMessage, target any) error {
@@ -178,6 +263,16 @@ func validateLocalEditRequest(req createLocalEditGenerationRequest) error {
 		return newDirectError(errorBadRequest, "选区图片为空")
 	}
 	return validateProviderBasics(req.Provider)
+}
+
+func validateComfyRequest(req createComfyGenerationRequest) error {
+	if _, err := normalizeComfyBaseURL(req.Provider.BaseURL); err != nil {
+		return err
+	}
+	if len(req.PromptPayload) == 0 {
+		return newDirectError(errorBadRequest, "请先选择有效的 ComfyUI 工作流模板")
+	}
+	return nil
 }
 
 func validateProviderBasics(provider generationProvider) error {
