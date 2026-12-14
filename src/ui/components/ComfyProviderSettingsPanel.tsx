@@ -52,12 +52,6 @@ type ComfyProviderSettingsPanelProps = {
   onDraftChange: (next: ComfyProviderDraft) => void
 }
 
-const ENDPOINT_PRESETS: Array<{ label: string; name: string; baseUrl: string }> = [
-  { label: '云端 Colab (18188)', name: '云端 ComfyUI (18188)', baseUrl: 'http://127.0.0.1:18188' },
-  { label: '本地 Image (8188)', name: '本地 ComfyUI (8188)', baseUrl: 'http://127.0.0.1:8188' },
-  { label: '本地 H3 (9188)', name: '本地 ComfyUI-H3 (9188)', baseUrl: 'http://127.0.0.1:9188' },
-]
-
 export function createComfyProviderDraft(provider: AiDrawComfyProvider | null): ComfyProviderDraft | null {
   if (!provider) return null
   return {
@@ -280,7 +274,7 @@ export function ComfyProviderSettingsPanel(props: ComfyProviderSettingsPanelProp
                 label="名称"
                 value={draft.name}
                 onChange={(event) => updateDraft({ name: event.target.value })}
-                placeholder="例如：云端 Colab (18188)"
+                placeholder="例如：我的 ComfyUI"
               />
 
               <TextField
@@ -289,22 +283,9 @@ export function ComfyProviderSettingsPanel(props: ComfyProviderSettingsPanelProp
                 label="ComfyUI 服务地址 (URL)"
                 value={draft.baseUrl}
                 onChange={(event) => updateDraft({ baseUrl: event.target.value })}
-                placeholder="http://127.0.0.1:18188"
-                helperText="支持本机 ComfyUI、Compute Pilot 云端中转端口或远程 ComfyUI 地址"
+                placeholder="http://127.0.0.1:8188"
+                helperText="填写 ComfyUI 服务的完整访问地址（支持 http / https）"
               />
-
-              <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap alignItems="center">
-                <Typography sx={{ fontSize: 11.5, color: 'text.secondary' }}>常用端口快填：</Typography>
-                {ENDPOINT_PRESETS.map((preset) => (
-                  <Chip
-                    key={preset.baseUrl}
-                    size="small"
-                    label={preset.label}
-                    onClick={() => updateDraft({ name: preset.name, baseUrl: preset.baseUrl })}
-                    sx={{ cursor: 'pointer', fontSize: 11.5 }}
-                  />
-                ))}
-              </Stack>
 
               <TextField
                 fullWidth
@@ -313,7 +294,7 @@ export function ComfyProviderSettingsPanel(props: ComfyProviderSettingsPanelProp
                 value={draft.apiKey}
                 onChange={(event) => updateDraft({ apiKey: event.target.value })}
                 type={apiKeyVisible ? 'text' : 'password'}
-                helperText="连接本机或免鉴权中转端口可留空；连接带认证网关时会自动附带请求头"
+                helperText="服务端未开启认证时可留空；若经过认证网关会自动附带请求头"
                 InputProps={{
                   endAdornment: (
                     <InputAdornment position="end">
