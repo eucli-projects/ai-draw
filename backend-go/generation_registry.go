@@ -121,6 +121,26 @@ func (registry *taskRegistry) emit(name string, task generationTask) {
 	registry.sink.Broadcast(newEvent(name, map[string]any{"task": publicGenerationTask(task)}))
 }
 
+func (registry *taskRegistry) emitProgress(id string, message string, progress *float64) {
+	registry.mu.Lock()
+	task, ok := registry.tasks[id]
+	if !ok {
+		registry.mu.Unlock()
+		return
+	}
+	task.UpdatedAt = nowMs()
+	registry.tasks[id] = task
+	registry.mu.Unlock()
+	payload := map[string]any{
+		"task":    publicGenerationTask(task),
+		"message": message,
+	}
+	if progress != nil {
+		payload["progress"] = *progress
+	}
+	registry.sink.Broadcast(newEvent(eventGenerationProgress, payload))
+}
+
 type generationTaskPatch struct {
 	Status       *string
 	ImageDataURL *string

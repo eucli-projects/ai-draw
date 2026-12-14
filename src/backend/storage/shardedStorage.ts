@@ -18,6 +18,7 @@ const SHARD_KEY_TO_FILE: Record<AiDrawStorageKey, string> = {
   refLibraryIndex: 'refLibraryIndex.json',
   refImages: 'refImages.json',
   refImageHistory: 'refImageHistory.json',
+  comfyWorkflows: 'comfyWorkflows.json',
 }
 
 function nowId() {

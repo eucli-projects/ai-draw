@@ -78,6 +78,14 @@ func (svc *service) dispatch(method string, params json.RawMessage) (any, error)
 		return svc.readShard("refLibraryIndex")
 	case "referenceLibrary.write":
 		return nil, svc.writeShardFromParam(params, "refLibraryIndex", "index")
+	case "comfyWorkflows.read":
+		return svc.readShard("comfyWorkflows")
+	case "comfyWorkflows.write":
+		return nil, svc.writeShardFromParam(params, "comfyWorkflows", "library")
+	case "comfyui.ping":
+		return svc.generation.comfyPingRPC(params)
+	case "comfyui.objectInfo":
+		return svc.generation.comfyObjectInfoRPC(params)
 	case "outputImages.getOutputDir":
 		return map[string]any{"outputDir": svc.outputImages.currentRootDir()}, nil
 	case "outputImages.setOutputDir":
@@ -112,6 +120,8 @@ func (svc *service) dispatch(method string, params json.RawMessage) (any, error)
 		return svc.generation.createNormal(params)
 	case "generation.createLocalEdit":
 		return svc.generation.createLocalEdit(params)
+	case "generation.createComfy":
+		return svc.generation.createComfy(params)
 	default:
 		return nil, newDirectError(errorMethodNotFound, fmt.Sprintf("未知方法：%s", method))
 	}
@@ -243,6 +253,8 @@ func shardFile(key string) string {
 		return "promptLibrary.json"
 	case "refLibraryIndex":
 		return "refLibraryIndex.json"
+	case "comfyWorkflows":
+		return "comfyWorkflows.json"
 	default:
 		return key + ".json"
 	}

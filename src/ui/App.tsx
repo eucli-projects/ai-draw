@@ -64,13 +64,24 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import BugReportRoundedIcon from '@mui/icons-material/BugReportRounded'
 import type { AiDrawGateway } from '../gateway/types'
 import { createAiDrawController } from '../controller/createController'
-import { DEFAULT_REQUEST_TIMEOUT_SEC, MIN_REQUEST_TIMEOUT_SEC, UI_MODE_LOCAL_EDIT, UI_MODE_NORMAL, type AiDrawProvider, type UiMode } from '../core/schema'
+import {
+  DEFAULT_REQUEST_TIMEOUT_SEC,
+  MIN_REQUEST_TIMEOUT_SEC,
+  UI_MODE_COMFYUI,
+  UI_MODE_LOCAL_EDIT,
+  UI_MODE_NORMAL,
+  type AiDrawComfyProvider,
+  type AiDrawProvider,
+  type UiMode,
+} from '../core/schema'
 import type { AiDrawTaskHistoryItem } from '../core/taskHistory'
 import { createClaudeTheme } from './theme'
 import { OverlayScrollArea } from './components/OverlayScrollArea'
 import { useLazyListLimit } from './hooks/useLazyListLimit'
 import { ImageLightboxDialog } from './components/ImageLightboxDialog'
 import { ProviderSettingsPanel, createProviderDraft, type ProviderDraft } from './components/ProviderSettingsPanel'
+import { ComfyProviderSettingsPanel, createComfyProviderDraft, type ComfyProviderDraft } from './components/ComfyProviderSettingsPanel'
+import { ComfyWorkspacePanel } from './components/ComfyWorkspacePanel'
 import { SortHandleButton, SortModeButton } from './components/SortControls'
 import {
   SortableItem,
@@ -87,7 +98,7 @@ type LightboxState =
   | { open: true; kind: 'refLibrary'; paths: string[]; index: number }
   | { open: true; kind: 'outputGallery'; paths: string[]; index: number }
 
-type SettingsTab = 'provider' | 'draw'
+type SettingsTab = 'provider' | 'comfyui' | 'draw'
 export type AiDrawRuntimeCommand = { id: string; seq: number }
 
 function isImageFile(file: File) {
@@ -151,6 +162,13 @@ function activeProviderFromState(data: any): AiDrawProvider | null {
   if (!data) return null
   const pid = String(data.activeProviderId || '')
   const ps = Array.isArray(data.providers) ? data.providers : []
+  return ps.find((p: any) => p && p.id === pid) || ps[0] || null
+}
+
+function activeComfyProviderFromState(data: any): AiDrawComfyProvider | null {
+  if (!data) return null
+  const pid = String(data.activeComfyProviderId || '')
+  const ps = Array.isArray(data.comfyProviders) ? data.comfyProviders : []
   return ps.find((p: any) => p && p.id === pid) || ps[0] || null
 }
 
@@ -365,6 +383,8 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
   const data = state.data
   const provider = activeProviderFromState(data)
   const providers = Array.isArray(data?.providers) ? data!.providers : []
+  const comfyProvider = activeComfyProviderFromState(data)
+  const comfyProviders = Array.isArray(data?.comfyProviders) ? data!.comfyProviders : []
 
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [promptLibOpen, setPromptLibOpen] = React.useState(false)
@@ -396,6 +416,7 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
   const [normalMoreAnchorEl, setNormalMoreAnchorEl] = React.useState<HTMLElement | null>(null)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false)
   const [providerSortMode, setProviderSortMode] = React.useState(false)
+  const [comfyProviderSortMode, setComfyProviderSortMode] = React.useState(false)
   const [promptFolderSortMode, setPromptFolderSortMode] = React.useState(false)
   const [promptItemSortMode, setPromptItemSortMode] = React.useState(false)
   const [refFolderSortMode, setRefFolderSortMode] = React.useState(false)
@@ -430,6 +451,11 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
     providerId: '',
     name: '',
   })
+  const [comfyProviderDeleteConfirm, setComfyProviderDeleteConfirm] = React.useState<{ open: boolean; providerId: string; name: string }>({
+    open: false,
+    providerId: '',
+    name: '',
+  })
 
   const [promptFolderMenu, setPromptFolderMenu] = React.useState<{ folderId: string; x: number; y: number; name: string }>(
     { folderId: '', x: 0, y: 0, name: '' },
@@ -458,6 +484,12 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
   const [imageGalleryQuery, setImageGalleryQuery] = React.useState('')
 
   const [providerDraft, setProviderDraft] = React.useState<ProviderDraft | null>(null)
+  const [comfyDraftOverride, setComfyDraftOverride] = React.useState<{ id: string; draft: ComfyProviderDraft } | null>(null)
+  const comfyProviderDraft: ComfyProviderDraft | null = comfyProvider
+    ? comfyDraftOverride?.id === comfyProvider.id
+      ? comfyDraftOverride.draft
+      : createComfyProviderDraft(comfyProvider)
+    : null
   const [drawSettingsDraft, setDrawSettingsDraft] = React.useState<any>(null)
   const [debugDialogOpen, setDebugDialogOpen] = React.useState(false)
   const promptInputRef = React.useRef<HTMLTextAreaElement | null>(null)
@@ -485,6 +517,7 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
     setTaskHistoryMenuAnchorEl(null)
     setTaskHistoryClearConfirmOpen(false)
     setProviderDeleteConfirm({ open: false, providerId: '', name: '' })
+    setComfyProviderDeleteConfirm({ open: false, providerId: '', name: '' })
     setRefLibraryItemMenu({ el: null, path: '' })
     setRefFolderMenu({ folderId: '', x: 0, y: 0, name: '' })
     setAddRefFolderDialog({ open: false, parentId: null, name: '' })
@@ -506,7 +539,15 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
 
   const openProviderSettings = React.useCallback(() => {
     closeTransientPanels()
+    setComfyDraftOverride(null)
     setSettingsTab('provider')
+    setSettingsOpen(true)
+  }, [closeTransientPanels])
+
+  const openComfyProviderSettings = React.useCallback(() => {
+    closeTransientPanels()
+    setComfyDraftOverride(null)
+    setSettingsTab('comfyui')
     setSettingsOpen(true)
   }, [closeTransientPanels])
 
@@ -755,7 +796,16 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
     [controller],
   )
 
-  const uiMode: UiMode = String(state.uiMode || UI_MODE_NORMAL) === UI_MODE_LOCAL_EDIT ? UI_MODE_LOCAL_EDIT : UI_MODE_NORMAL
+  const handleComfyProviderMove = React.useCallback(
+    (activeId: string, overId: string, position: 'before' | 'after') => {
+      void controller.moveComfyProvider(activeId, overId, position)
+    },
+    [controller],
+  )
+
+  const rawUiMode = String(state.uiMode || UI_MODE_NORMAL)
+  const uiMode: UiMode =
+    rawUiMode === UI_MODE_LOCAL_EDIT ? UI_MODE_LOCAL_EDIT : rawUiMode === UI_MODE_COMFYUI ? UI_MODE_COMFYUI : UI_MODE_NORMAL
   const autoSave = !!data?.autoSave
 
   const imageIndexText =
@@ -983,8 +1033,6 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
     sentinelRef: imageGallerySentinelRef,
   })
 
-  const nextMode: UiMode = uiMode === UI_MODE_LOCAL_EDIT ? UI_MODE_NORMAL : UI_MODE_LOCAL_EDIT
-
   const onTopbarPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
     const t = e.target as any
@@ -1066,14 +1114,49 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
 
             <Typography sx={{ fontWeight: 800, fontSize: 14, flexShrink: 0 }}>AI 绘图</Typography>
 
-            <Button
-              size="small"
-              variant="contained"
-              onClick={() => void controller.setUiMode(nextMode)}
-              sx={{ borderRadius: 999, px: 1.25 }}
+            <Box
+              role="group"
+              aria-label="切换绘图模式"
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                p: 0.35,
+                borderRadius: 999,
+                bgcolor: '#f0eee6',
+                gap: 0.25,
+              }}
             >
-              {uiMode === UI_MODE_LOCAL_EDIT ? '模式：局部' : '模式：普通'}
-            </Button>
+              {(
+                [
+                  { mode: UI_MODE_NORMAL, label: '普通' },
+                  { mode: UI_MODE_LOCAL_EDIT, label: '局部' },
+                  { mode: UI_MODE_COMFYUI, label: 'ComfyUI' },
+                ] as const
+              ).map((item) => {
+                const active = uiMode === item.mode
+                return (
+                  <Button
+                    key={item.mode}
+                    size="small"
+                    variant={active ? 'contained' : 'text'}
+                    onClick={() => void controller.setUiMode(item.mode)}
+                    sx={{
+                      minWidth: 0,
+                      px: 1.25,
+                      py: 0.3,
+                      borderRadius: 999,
+                      fontSize: 12,
+                      fontWeight: active ? 700 : 600,
+                      color: active ? '#fff' : 'text.secondary',
+                      boxShadow: 'none',
+                      '&:hover': active ? { boxShadow: 'none' } : { bgcolor: 'rgba(20, 20, 19, 0.05)' },
+                    }}
+                  >
+                    {item.label}
+                  </Button>
+                )
+              })}
+            </Box>
 
             <Box sx={{ flex: 1 }} />
 
@@ -1110,7 +1193,7 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
             <Tooltip title="设置">
               <IconButton
                 size="small"
-                onClick={openProviderSettings}
+                onClick={uiMode === UI_MODE_COMFYUI ? openComfyProviderSettings : openProviderSettings}
                 aria-label="打开设置"
               >
                 <SettingsRoundedIcon fontSize="small" />
@@ -1122,11 +1205,45 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
         </AppBar>
 
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', gap: 2, p: 2 }}>
-          <Paper sx={{ width: 420, p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          <Paper sx={{ width: 420, p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: 0, overflow: 'hidden' }}>
             {state.loading ? (
               <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>加载中…</Typography>
             ) : null}
 
+            {uiMode === UI_MODE_COMFYUI ? (
+              <ComfyWorkspacePanel
+                providers={comfyProviders}
+                activeProviderId={String(data?.activeComfyProviderId || '')}
+                workflows={state.comfy.workflows}
+                preserveSubfolder={state.comfy.preserveSubfolder}
+                pingByProviderId={state.comfy.pingByProviderId}
+                objectInfoByProviderId={state.comfy.objectInfoByProviderId}
+                uploadImagesByKey={state.comfy.uploadImagesByKey}
+                liveProgress={state.comfy.liveProgress}
+                submitting={state.submitting}
+                error={state.error}
+                promptLibrary={state.promptLib.data}
+                refLibraryPaths={Array.isArray(state.refLibrary.paths) ? state.refLibrary.paths : []}
+                refLibraryItemsByPath={state.refLibrary.itemsByPath || {}}
+                onEnsureRefLoaded={(p) => controller.ensureRefLibraryItemLoaded(p)}
+                onOpenComfySettings={openComfyProviderSettings}
+                onSelectProvider={(providerId) => void controller.setActiveComfyProviderId(providerId)}
+                onSyncObjectInfo={() => void controller.syncComfyObjectInfo()}
+                onImportWorkflow={(rawText, name) => controller.importComfyWorkflow(rawText, name)}
+                onSelectWorkflow={(workflowId) => void controller.setActiveComfyWorkflowId(workflowId)}
+                onDeleteWorkflow={(workflowId) => void controller.deleteComfyWorkflow(workflowId)}
+                onUpdateParams={(workflowId, params) => void controller.updateComfyParams(workflowId, params)}
+                onChangeParamValue={(key, value) => controller.setComfyParamValue(key, value)}
+                onResetParamValues={() => void controller.resetComfyParamValues()}
+                onChangePreserveSubfolder={(enabled) => controller.setComfyPreserveSubfolder(enabled)}
+                onPickImageInput={(key) => void controller.pickComfyImageInput(key)}
+                onPickImageFromRefLibrary={(key, p) => void controller.setComfyImageInputFromRefLibrary(key, p)}
+                onClearImageInput={(key) => controller.clearComfyImageInput(key)}
+                onGenerate={() => void controller.generateComfy()}
+                onCancelTask={(taskId) => void controller.cancelTask(taskId)}
+              />
+            ) : (
+              <>
             <Stack direction="row" spacing={1} alignItems="center">
               <FormControl size="small" fullWidth>
                 <InputLabel id="ai-draw-provider-label">供应商</InputLabel>
@@ -1328,6 +1445,8 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
                 {state.error}
               </Alert>
             ) : null}
+              </>
+            )}
           </Paper>
 
           <Paper sx={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -1376,7 +1495,7 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
                   </span>
                 </Tooltip>
 
-                {uiMode === UI_MODE_NORMAL ? (
+                {uiMode !== UI_MODE_LOCAL_EDIT ? (
                   <>
                     <Tooltip title="更多">
                       <span>
@@ -1644,8 +1763,40 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
       </Dialog>
 
       <Dialog
+        open={comfyProviderDeleteConfirm.open}
+        onClose={() => setComfyProviderDeleteConfirm({ open: false, providerId: '', name: '' })}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>确认删除 ComfyUI 供应商？</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>将删除该 ComfyUI 节点配置，此操作不可撤销。</Typography>
+          <Typography sx={{ mt: 1, fontSize: 12 }}>{comfyProviderDeleteConfirm.name || 'ComfyUI 节点'}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setComfyProviderDeleteConfirm({ open: false, providerId: '', name: '' })}>取消</Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => {
+              const pid = comfyProviderDeleteConfirm.providerId
+              setComfyProviderDeleteConfirm({ open: false, providerId: '', name: '' })
+              if (!pid) return
+              setComfyDraftOverride(null)
+              void controller.deleteComfyProvider(pid)
+            }}
+          >
+            删除
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => {
+          setComfyDraftOverride(null)
+          setSettingsOpen(false)
+        }}
         maxWidth={false}
         PaperProps={{
           sx: {
@@ -1663,10 +1814,14 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
         <DialogContent sx={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
           <Tabs
             value={settingsTab}
-            onChange={(_e, v) => setSettingsTab(v)}
+            onChange={(_e, v) => {
+              setComfyDraftOverride(null)
+              setSettingsTab(v)
+            }}
             sx={{ mb: 2, flex: '0 0 auto' }}
           >
             <Tab value="provider" label="供应商" />
+            <Tab value="comfyui" label="ComfyUI 供应商" sx={{ textTransform: 'none' }} />
             <Tab value="draw" label="绘图" />
           </Tabs>
 
@@ -1696,6 +1851,53 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
                 }
                 deleteDisabled={!provider || providers.length <= 1}
                 onDraftChange={setProviderDraft}
+              />
+            </Box>
+          ) : null}
+
+          {settingsTab === 'comfyui' ? (
+            <Box sx={{ flex: 1, minHeight: 0 }}>
+              <ComfyProviderSettingsPanel
+                providers={comfyProviders}
+                activeProviderId={String(data?.activeComfyProviderId || '')}
+                draft={comfyProviderDraft}
+                sortMode={comfyProviderSortMode}
+                pingByProviderId={state.comfy.pingByProviderId}
+                onSortModeChange={setComfyProviderSortMode}
+                onSelectProvider={(providerId) => {
+                  setComfyDraftOverride(null)
+                  void controller.setActiveComfyProviderId(providerId)
+                }}
+                onMoveProvider={handleComfyProviderMove}
+                onAddProvider={() => {
+                  setComfyDraftOverride(null)
+                  void controller.addComfyProvider()
+                }}
+                onDuplicateProvider={(targetProvider) => {
+                  setComfyDraftOverride(null)
+                  void controller.duplicateComfyProvider(
+                    String(targetProvider?.id || ''),
+                    comfyProvider && targetProvider?.id === comfyProvider.id ? (comfyProviderDraft || {}) : undefined,
+                  )
+                }}
+                onDeleteProvider={(targetProvider) =>
+                  setComfyProviderDeleteConfirm({
+                    open: true,
+                    providerId: String(targetProvider?.id || ''),
+                    name: String(targetProvider?.name || ''),
+                  })
+                }
+                onTestProvider={(targetProvider) => {
+                  const effective =
+                    comfyProvider && targetProvider?.id === comfyProvider.id && comfyProviderDraft
+                      ? { ...targetProvider, ...comfyProviderDraft }
+                      : targetProvider
+                  void controller.pingComfyProvider(effective)
+                }}
+                deleteDisabled={!comfyProvider || comfyProviders.length <= 1}
+                onDraftChange={(next) => {
+                  if (comfyProvider) setComfyDraftOverride({ id: comfyProvider.id, draft: next })
+                }}
               />
             </Box>
           ) : null}
@@ -1776,13 +1978,24 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
           ) : null}
         </DialogContent>
         <DialogActions sx={{ flex: '0 0 auto' }}>
-          <Button onClick={() => setSettingsOpen(false)}>关闭</Button>
+          <Button
+            onClick={() => {
+              setComfyDraftOverride(null)
+              setSettingsOpen(false)
+            }}
+          >
+            关闭
+          </Button>
           <Button
             variant="contained"
             onClick={() => {
               let task: Promise<void> | null = null
               if (settingsTab === 'provider' && provider) {
                 task = controller.saveProvider(provider.id, providerDraft || {})
+              } else if (settingsTab === 'comfyui' && comfyProvider) {
+                task = controller.saveComfyProvider(comfyProvider.id, comfyProviderDraft || {}).then(() => {
+                  setComfyDraftOverride(null)
+                })
               } else if (settingsTab === 'draw') {
                 task = controller.saveDrawSettings({
                   autoSave: !!drawSettingsDraft?.autoSave,
@@ -2717,7 +2930,11 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
                                 variant={item.success === true ? 'filled' : 'outlined'}
                                 label={statusLabel}
                               />
-                              <Chip size="small" variant="outlined" label={item.mode === 'local-edit' ? '局部修改' : '普通生成'} />
+                              <Chip
+                                size="small"
+                                variant="outlined"
+                                label={item.mode === 'comfyui' ? 'ComfyUI' : item.mode === 'local-edit' ? '局部修改' : '普通生成'}
+                              />
                               <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
                                 请求时间：{formatDateTime(item.requestAt)}
                               </Typography>
@@ -3576,7 +3793,10 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
           {state.lastDebugRecord ? (
             <Stack spacing={2} sx={{ pt: 0.5 }}>
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                <Chip size="small" label={`模式：${state.lastDebugRecord.mode === 'local-edit' ? '局部' : '普通'}`} />
+                <Chip
+                  size="small"
+                  label={`模式：${state.lastDebugRecord.mode === 'comfyui' ? 'ComfyUI' : state.lastDebugRecord.mode === 'local-edit' ? '局部' : '普通'}`}
+                />
                 <Chip size="small" color={state.lastDebugRecord.status === 'failed' ? 'error' : state.lastDebugRecord.status === 'succeeded' ? 'success' : 'default'} label={`状态：${state.lastDebugRecord.status}`} />
                 <Chip size="small" variant="outlined" label={`尝试 ${Math.max(1, Number(state.lastDebugRecord.attemptCount || 0))} 次`} />
                 {state.lastDebugRecord.response.status != null ? <Chip size="small" variant="outlined" label={`HTTP ${state.lastDebugRecord.response.status}`} /> : null}

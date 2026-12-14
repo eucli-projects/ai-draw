@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,24 +32,37 @@ func (store *imageStore) list() ([]string, error) {
 	if err := os.MkdirAll(rootDir, 0o755); err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(rootDir)
-	if err != nil {
-		return nil, err
-	}
 	type fileItem struct {
 		name  string
 		mtime int64
 	}
-	items := make([]fileItem, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() || !isImageFileName(entry.Name()) {
-			continue
+	items := make([]fileItem, 0, 32)
+	err := filepath.WalkDir(rootDir, func(fullPath string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil //nolint:nilerr // skip unreadable entry during gallery walk
 		}
-		info, err := entry.Info()
-		if err != nil {
-			continue
+		if d.IsDir() {
+			if fullPath != rootDir && strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
+			return nil
 		}
-		items = append(items, fileItem{name: entry.Name(), mtime: info.ModTime().UnixMilli()})
+		if strings.HasPrefix(d.Name(), ".") || !isImageFileName(d.Name()) {
+			return nil
+		}
+		rel, relErr := filepath.Rel(rootDir, fullPath)
+		if relErr != nil {
+			return nil //nolint:nilerr // skip entry if relative path fails
+		}
+		info, infoErr := d.Info()
+		if infoErr != nil {
+			return nil //nolint:nilerr // skip entry whose stat raced with removal
+		}
+		items = append(items, fileItem{name: filepath.ToSlash(rel), mtime: info.ModTime().UnixMilli()})
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].mtime > items[j].mtime })
 	paths := make([]string, 0, len(items))
@@ -86,6 +100,62 @@ func (store *imageStore) saveBase64(input string) (string, error) {
 		return "", err
 	}
 	return fileName, nil
+}
+
+func (store *imageStore) saveBytesWithSubfolder(subfolder string, fileName string, mime string, data []byte) (string, error) {
+	if len(data) == 0 {
+		return "", newDirectError(errorImageInvalid, "图片内容为空")
+	}
+	rootDir := store.currentRootDir()
+	cleanSub := sanitizeRelativeSubfolder(subfolder)
+	targetDir := rootDir
+	if cleanSub != "" {
+		targetDir = filepath.Join(rootDir, filepath.FromSlash(cleanSub))
+	}
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+		return "", err
+	}
+	safeName := sanitizeImageFileName(fileName, extFromMime(mime))
+	fullPath, err := uniqueTargetPath(targetDir, safeName)
+	if err != nil {
+		return "", err
+	}
+	if err := atomicWriteFile(fullPath, data, 0o644); err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(rootDir, fullPath)
+	if err != nil {
+		return "", err
+	}
+	return filepath.ToSlash(rel), nil
+}
+
+func sanitizeRelativeSubfolder(raw string) string {
+	trimmed := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+	if trimmed == "" {
+		return ""
+	}
+	parts := strings.Split(trimmed, "/")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		seg := strings.TrimSpace(part)
+		if seg == "" || seg == "." || seg == ".." || strings.ContainsAny(seg, `:*?"<>|`) {
+			continue
+		}
+		out = append(out, seg)
+	}
+	return strings.Join(out, "/")
+}
+
+func sanitizeImageFileName(raw string, fallbackExt string) string {
+	base := strings.TrimSpace(filepath.Base(strings.ReplaceAll(raw, "\\", "/")))
+	if base == "" || base == "." || base == ".." || strings.ContainsAny(base, `/:*?"<>|`) {
+		return randomImageName(fallbackExt)
+	}
+	if !isImageFileName(base) {
+		return base + "." + fallbackExt
+	}
+	return base
 }
 
 func (store *imageStore) exportToDir(relativePaths []string, targetDir string) ([]string, error) {
