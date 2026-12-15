@@ -11,6 +11,8 @@
 ```powershell
 pnpm run tauri:dev           # 开发启动（前端端口按 launch/launch.local.json 对齐）
 pnpm run build:backend       # 编译 Go sidecar
+pnpm run build:cli           # 编译独立外部控制 CLI（cli/fw-aidraw.exe）
+pnpm run test:cli            # 运行独立 CLI 单元测试
 pnpm run build:ui            # backend + vite + resources
 pnpm run build:app:dev       # 装配开发态程序目录
 pnpm run build:app           # 装配正式态程序目录

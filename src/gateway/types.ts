@@ -13,6 +13,7 @@ import type {
   PromptLibraryV1,
   RefLibraryIndexV1,
 } from '../shared/domain'
+import type { ExternalControlDraft, ExternalControlStatus } from '../core/externalControl'
 
 export type AiDrawWindowControlActions = {
   minimize: () => Promise<void> | void
@@ -107,6 +108,14 @@ export type AiDrawGateway = {
     cancel: (taskId: string) => Promise<void>
     subscribe: (listener: (event: AiDrawGenerationEvent) => void) => () => void
   }
+
+  externalControl?: {
+    status: () => Promise<ExternalControlStatus>
+    save: (draft: ExternalControlDraft) => Promise<ExternalControlStatus>
+    generateKey: () => Promise<string>
+  }
+
+  onStorageChanged?: (listener: (event: { scope: string }) => void) => () => void
 
   close?: () => void
 }

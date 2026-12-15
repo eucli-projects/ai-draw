@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"sort"
@@ -8,16 +9,90 @@ import (
 )
 
 type taskRegistry struct {
-	mu    sync.Mutex
-	tasks map[string]generationTask
-	sink  eventSink
+	mu      sync.Mutex
+	tasks   map[string]generationTask
+	waiters map[string][]chan struct{}
+	sink    eventSink
+	onDone  func(generationTask)
 }
 
 func newTaskRegistry(sink eventSink) *taskRegistry {
 	if sink == nil {
 		sink = noopEventSink{}
 	}
-	return &taskRegistry{tasks: map[string]generationTask{}, sink: sink}
+	return &taskRegistry{
+		tasks:   map[string]generationTask{},
+		waiters: map[string][]chan struct{}{},
+		sink:    sink,
+	}
+}
+
+func (registry *taskRegistry) setOnDone(fn func(generationTask)) {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	registry.onDone = fn
+}
+
+func isTerminalTaskStatus(status string) bool {
+	return status == generationStatusSucceeded || status == generationStatusFailed || status == generationStatusCanceled
+}
+
+func (registry *taskRegistry) notifyWaitersLocked(id string) {
+	chans := registry.waiters[id]
+	delete(registry.waiters, id)
+	for _, ch := range chans {
+		close(ch)
+	}
+}
+
+func (registry *taskRegistry) wait(ctx context.Context, id string) (generationTask, bool, error) {
+	registry.mu.Lock()
+	task, ok := registry.tasks[id]
+	if !ok {
+		registry.mu.Unlock()
+		return generationTask{}, false, nil
+	}
+	if isTerminalTaskStatus(task.Status) {
+		registry.mu.Unlock()
+		return publicGenerationTask(task), true, nil
+	}
+	ch := make(chan struct{})
+	registry.waiters[id] = append(registry.waiters[id], ch)
+	registry.mu.Unlock()
+
+	select {
+	case <-ch:
+		registry.mu.Lock()
+		latest, exists := registry.tasks[id]
+		registry.mu.Unlock()
+		if !exists {
+			return generationTask{}, false, nil
+		}
+		return publicGenerationTask(latest), true, nil
+	case <-ctx.Done():
+		registry.removeWaiter(id, ch)
+		return generationTask{}, true, ctx.Err()
+	}
+}
+
+func (registry *taskRegistry) removeWaiter(id string, target chan struct{}) {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	list := registry.waiters[id]
+	if len(list) == 0 {
+		return
+	}
+	kept := make([]chan struct{}, 0, len(list))
+	for _, ch := range list {
+		if ch != target {
+			kept = append(kept, ch)
+		}
+	}
+	if len(kept) == 0 {
+		delete(registry.waiters, id)
+		return
+	}
+	registry.waiters[id] = kept
 }
 
 func (registry *taskRegistry) create(input generationTaskInput) generationTask {
@@ -75,7 +150,15 @@ func (registry *taskRegistry) update(id string, patch generationTaskPatch) (gene
 	applyTaskPatch(&task, patch)
 	task.UpdatedAt = nowMs()
 	registry.tasks[id] = task
+	terminal := isTerminalTaskStatus(task.Status)
+	onDone := registry.onDone
+	if terminal {
+		registry.notifyWaitersLocked(id)
+	}
 	registry.mu.Unlock()
+	if terminal && onDone != nil {
+		onDone(task)
+	}
 	registry.emit(eventNameForTaskStatus(task.Status), task)
 	return publicGenerationTask(task), true
 }
@@ -110,6 +193,9 @@ func (registry *taskRegistry) dispose() {
 		if task.Cancel != nil {
 			cancels = append(cancels, task.Cancel)
 		}
+	}
+	for id := range registry.waiters {
+		registry.notifyWaitersLocked(id)
 	}
 	registry.mu.Unlock()
 	for _, cancel := range cancels {

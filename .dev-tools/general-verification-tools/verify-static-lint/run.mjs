@@ -27,6 +27,7 @@ const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..', '..')
 
 const IS_WINDOWS = process.platform === 'win32'
 const BACKEND_GO_DIR = path.join(REPO_ROOT, 'backend-go')
+const CLI_DIR = path.join(REPO_ROOT, 'cli')
 const SCHEMA_DIR = path.join(REPO_ROOT, 'src-tauri', 'gen', 'schemas')
 const FRONTEND_DIST_INDEX = path.join(REPO_ROOT, 'dist', 'index.html')
 const SIDECAR_STEM = 'ai-draw-backend'
@@ -288,31 +289,38 @@ function runRustCheck(mode) {
 // 静态检查 4 项
 // ---------------------------------------------------------------------------
 
-function runStaticChecks() {
-  section(1, 4, 'TypeScript 类型检查（tsc --noEmit）')
-  runCommand('pnpm run typecheck', 'pnpm', ['run', 'typecheck'])
-
-  section(2, 4, 'TypeScript / React 广义 Lint（ESLint v9：eslint .）')
-  runCommand('pnpm run lint', 'pnpm', ['run', 'lint'])
-
-  section(3, 4, 'Go 本地侧车广义 Lint（backend-go：golangci-lint）')
+function runGoLint(moduleLabel, moduleDir) {
   runCommand(
-    'golangci-lint config verify',
+    `${moduleLabel}：golangci-lint config verify`,
     'golangci-lint',
     ['config', 'verify', '--config', '.golangci.yml'],
-    { cwd: BACKEND_GO_DIR }
+    { cwd: moduleDir }
   )
   runCommand(
-    'golangci-lint run',
+    `${moduleLabel}：golangci-lint run`,
     'golangci-lint',
     ['run', '--config', '.golangci.yml', '--max-issues-per-linter=0', '--max-same-issues=0', './...'],
-    { cwd: BACKEND_GO_DIR }
+    { cwd: moduleDir }
   )
+}
 
-  section(4, 4, 'Rust 桌面外壳广义 Lint（src-tauri：cargo clippy）')
+function runStaticChecks() {
+  section(1, 5, 'TypeScript 类型检查（tsc --noEmit）')
+  runCommand('pnpm run typecheck', 'pnpm', ['run', 'typecheck'])
+
+  section(2, 5, 'TypeScript / React 广义 Lint（ESLint v9：eslint .）')
+  runCommand('pnpm run lint', 'pnpm', ['run', 'lint'])
+
+  section(3, 5, 'Go 本地侧车广义 Lint（backend-go：golangci-lint）')
+  runGoLint('backend-go', BACKEND_GO_DIR)
+
+  section(4, 5, 'Go CLI 广义 Lint（cli：golangci-lint）')
+  runGoLint('cli', CLI_DIR)
+
+  section(5, 5, 'Rust 桌面外壳广义 Lint（src-tauri：cargo clippy）')
   runRustCheck('clippy')
 
-  log('PASS：4/4 项静态检查全部通过')
+  log('PASS：5/5 项静态检查全部通过')
 }
 
 // ---------------------------------------------------------------------------

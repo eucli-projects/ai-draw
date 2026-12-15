@@ -17,6 +17,8 @@ const (
 	errorUpstreamFailed             = "UPSTREAM_FAILED"
 	errorImageInvalid               = "IMAGE_INVALID"
 	errorStorageFailed              = "STORAGE_FAILED"
+	errorVersionConflict            = "VERSION_CONFLICT"
+	errorNotFound                   = "NOT_FOUND"
 	errorInternal                   = "INTERNAL"
 
 	eventGenerationCreated   = "generation.created"
@@ -24,6 +26,7 @@ const (
 	eventGenerationCompleted = "generation.completed"
 	eventGenerationFailed    = "generation.failed"
 	eventGenerationCanceled  = "generation.canceled"
+	eventStorageChanged      = "storage.changed"
 )
 
 type requestFrame struct {

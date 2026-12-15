@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "build:backend": "node scripts/build-backend.mjs",
+    "build:cli": "go -C cli build -trimpath -o fw-aidraw.exe ./cmd/fw-aidraw",
+    "test:cli": "go -C cli test -count=1 ./...",
     "build:resources": "node scripts/build-resources.mjs",
     "build:exe": "pnpm run build:ui && pnpm tauri build",
     "build:exe:dev": "pnpm tauri build --debug --no-bundle --config src-tauri/tauri.conf.dev.json",

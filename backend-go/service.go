@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,10 +22,13 @@ const (
 
 type service struct {
 	dataDir         string
+	sink            eventSink
+	dataMu          sync.Mutex
 	store           *jsonStore
 	outputImages    *imageStore
 	referenceImages *imageStore
 	generation      *generationService
+	external        *externalAPIManager
 }
 
 func newService(dataDir string, sink eventSink) (*service, error) {
@@ -37,17 +41,21 @@ func newService(dataDir string, sink eventSink) (*service, error) {
 	outputImages := newImageStore(resolvePluginCompatibleDir(dataDir, pluginOutputImagesDir, appOutputImagesDir))
 	svc := &service{
 		dataDir:         dataDir,
+		sink:            sink,
 		store:           newJSONStore(),
 		outputImages:    outputImages,
 		referenceImages: newImageStore(resolvePluginCompatibleDir(dataDir, pluginReferenceImagesDir, appReferenceImagesDir)),
 		generation:      newGenerationService(outputImages, newOpenAIImageProvider(nil), sink),
+		external:        newExternalAPIManager(),
 	}
+	svc.generation.registry.setOnDone(svc.handleGenerationDone)
 	if err := svc.runMigrations(); err != nil {
 		return nil, err
 	}
 	if err := svc.ensureMeta(); err != nil {
 		return nil, err
 	}
+	svc.initExternalControl()
 	return svc, nil
 }
 
@@ -122,15 +130,34 @@ func (svc *service) dispatch(method string, params json.RawMessage) (any, error)
 		return svc.generation.createLocalEdit(params)
 	case "generation.createComfy":
 		return svc.generation.createComfy(params)
+	case "externalControl.status":
+		return svc.externalControlStatusRPC(), nil
+	case "externalControl.save":
+		return svc.externalControlSaveRPC(params)
+	case "externalControl.generateKey":
+		return svc.externalControlGenerateKeyRPC()
 	default:
 		return nil, newDirectError(errorMethodNotFound, fmt.Sprintf("未知方法：%s", method))
 	}
 }
 
 func (svc *service) dispose() {
+	if svc.external != nil {
+		svc.external.shutdown()
+	}
 	if svc.generation != nil {
 		svc.generation.dispose()
 	}
+}
+
+func (svc *service) emitStorageChanged(scope string) {
+	if svc.sink == nil {
+		return
+	}
+	svc.sink.Broadcast(newEvent(eventStorageChanged, map[string]any{
+		"scope": scope,
+		"at":    nowMs(),
+	}))
 }
 
 func (svc *service) ensureMeta() error {

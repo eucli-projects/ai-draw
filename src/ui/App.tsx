@@ -91,6 +91,7 @@ import {
   resolveSortMovePosition,
 } from './components/SortableDnd'
 import { StandaloneWindowControls } from './components/StandaloneWindowControls'
+import { ExternalAccessSettingsPanel } from './components/ExternalAccessSettingsPanel'
 
 type LightboxState =
   | { open: false }
@@ -98,7 +99,7 @@ type LightboxState =
   | { open: true; kind: 'refLibrary'; paths: string[]; index: number }
   | { open: true; kind: 'outputGallery'; paths: string[]; index: number }
 
-type SettingsTab = 'provider' | 'comfyui' | 'draw'
+type SettingsTab = 'provider' | 'comfyui' | 'draw' | 'external'
 export type AiDrawRuntimeCommand = { id: string; seq: number }
 
 function isImageFile(file: File) {
@@ -1823,6 +1824,7 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
             <Tab value="provider" label="供应商" />
             <Tab value="comfyui" label="ComfyUI 供应商" sx={{ textTransform: 'none' }} />
             <Tab value="draw" label="绘图" />
+            <Tab value="external" label="外部控制" />
           </Tabs>
 
           {settingsTab === 'provider' ? (
@@ -1976,6 +1978,12 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
               </Stack>
             </OverlayScrollArea>
           ) : null}
+
+          {settingsTab === 'external' ? (
+            <OverlayScrollArea sx={{ flex: 1, minHeight: 0 }} contentSx={{ pr: 1.5, pb: 0.5, boxSizing: 'border-box' }}>
+              <ExternalAccessSettingsPanel gateway={gateway} />
+            </OverlayScrollArea>
+          ) : null}
         </DialogContent>
         <DialogActions sx={{ flex: '0 0 auto' }}>
           <Button
@@ -1986,32 +1994,34 @@ export function AiDrawApp(props: { gateway: AiDrawGateway; command?: AiDrawRunti
           >
             关闭
           </Button>
-          <Button
-            variant="contained"
-            onClick={() => {
-              let task: Promise<void> | null = null
-              if (settingsTab === 'provider' && provider) {
-                task = controller.saveProvider(provider.id, providerDraft || {})
-              } else if (settingsTab === 'comfyui' && comfyProvider) {
-                task = controller.saveComfyProvider(comfyProvider.id, comfyProviderDraft || {}).then(() => {
-                  setComfyDraftOverride(null)
-                })
-              } else if (settingsTab === 'draw') {
-                task = controller.saveDrawSettings({
-                  autoSave: !!drawSettingsDraft?.autoSave,
-                  shrinkRefImages: !!drawSettingsDraft?.shrinkRefImages,
-                  debugMode: !!drawSettingsDraft?.debugMode,
-                  promptHistoryLimit: Number(drawSettingsDraft?.promptHistoryLimit),
-                  taskHistoryLimit: Number(drawSettingsDraft?.taskHistoryLimit),
-                  requestTimeoutSec: Number(drawSettingsDraft?.requestTimeoutSec),
-                })
-              }
-              if (!task) return
-              void task.then(() => host.toast('保存成功'))
-            }}
-          >
-            保存
-          </Button>
+          {settingsTab !== 'external' ? (
+            <Button
+              variant="contained"
+              onClick={() => {
+                let task: Promise<void> | null = null
+                if (settingsTab === 'provider' && provider) {
+                  task = controller.saveProvider(provider.id, providerDraft || {})
+                } else if (settingsTab === 'comfyui' && comfyProvider) {
+                  task = controller.saveComfyProvider(comfyProvider.id, comfyProviderDraft || {}).then(() => {
+                    setComfyDraftOverride(null)
+                  })
+                } else if (settingsTab === 'draw') {
+                  task = controller.saveDrawSettings({
+                    autoSave: !!drawSettingsDraft?.autoSave,
+                    shrinkRefImages: !!drawSettingsDraft?.shrinkRefImages,
+                    debugMode: !!drawSettingsDraft?.debugMode,
+                    promptHistoryLimit: Number(drawSettingsDraft?.promptHistoryLimit),
+                    taskHistoryLimit: Number(drawSettingsDraft?.taskHistoryLimit),
+                    requestTimeoutSec: Number(drawSettingsDraft?.requestTimeoutSec),
+                  })
+                }
+                if (!task) return
+                void task.then(() => host.toast('保存成功'))
+              }}
+            >
+              保存
+            </Button>
+          ) : null}
         </DialogActions>
       </Dialog>
 
