@@ -35,6 +35,6 @@ eucli-run run ai-draw testdata-list   # 查看测试数据生成器预设与主�
 - [general-verification-tools：长期验证原子](../.dev-tools/general-verification-tools/README.md)
 - [eucli-testdata：测试数据生成器](../.dev-tools/eucli-testdata/README.md)
 
-<!-- edm-dep: package.json @ e1ace610457b -->
+<!-- edm-dep: package.json @ e9c2c8273ad3 -->
 <!-- edm-dep: fw-app.json @ 7a4f3f94c433 -->
 <!-- edm-dep: eucli-run.json @ e1ace610457b -->
