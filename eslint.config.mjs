@@ -115,6 +115,7 @@ export default tseslint.config(
       'node_modules/**',
       'src-tauri/**',
       'backend-go/**',
+      'cli/**',
       '.tmp/**',
       'scripts/**',
     ],

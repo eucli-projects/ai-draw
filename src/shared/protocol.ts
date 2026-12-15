@@ -31,6 +31,9 @@ export const AI_DRAW_DIRECT_METHOD = {
   generationGet: 'generation.get',
   generationList: 'generation.list',
   generationCancel: 'generation.cancel',
+  externalControlStatus: 'externalControl.status',
+  externalControlSave: 'externalControl.save',
+  externalControlGenerateKey: 'externalControl.generateKey',
 } as const
 
 export const AI_DRAW_DIRECT_EVENT = {

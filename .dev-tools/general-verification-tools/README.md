@@ -22,9 +22,9 @@
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性 |
-| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` | 全部单测（含属性测试、测试数据与密钥扫描原子单测） |
+| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-cli` → `atom-test-cli-integration` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` | 全部单测（含独立 CLI 单测与端到端集成测试、属性测试、测试数据与密钥扫描原子单测） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 界面快检双档：确定性交互回环 + 随机属性探索 |
-| `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 提交前快检：静态检查、属性测试与界面快检 |
+| `verify-fast` | `verify-static` → `atom-test-property` → `atom-test-cli` → `atom-test-cli-integration` → `atom-ui-light` | 提交前快检：静态检查、属性测试、CLI 端到端与界面快检 |
 | `verify-all` | `verify-static` → `verify-unit` → `verify-ui-fast` → `atom-inst-testdata` → `atom-desktop-silent` | 全量闭环：静态检查、全部单测、界面快检、测试数据真机端到端与桌面静默验收 |
 
 测试数据相关动作：
@@ -56,4 +56,4 @@ eucli-run run ai-draw verify-static
 
 封装统一使用 `ProcessStartInfo('cmd.exe')` `/d /c` 的无插值命令形态：只按动作名从 `eucli-run.json` 取值，不做 PowerShell 变量插值，失败立即透传退出码。因此任意封装都可以安全地嵌套引用其他封装；也可在仓库根直接以 `pwsh` 执行同名动作命令完成同样演练。
 
-<!-- edm-dep: eucli-run.json @ 10a6dee8aa91 -->
+<!-- edm-dep: eucli-run.json @ e1ace610457b -->

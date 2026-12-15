@@ -1,0 +1,13 @@
+{
+  "id": "fw-aidraw",
+  "name": "fw-aidraw",
+  "description": "ai-draw 独立外部控制命令行工具（管理供应商、ComfyUI 工作流、提示词库、参考图库、出图与调用生图）",
+  "versionSource": "cli/release.json",
+  "package": {
+    "windowsExecutable": "fw-aidraw.exe",
+    "include": ["cli/README.md"]
+  },
+  "verify": {
+    "versionArgs": ["--version"]
+  }
+}

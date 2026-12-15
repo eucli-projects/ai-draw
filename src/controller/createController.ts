@@ -141,6 +141,7 @@ export type AiDrawController = {
   getRevision: () => number
   subscribe: (fn: Listener) => () => void
   init: () => Promise<void>
+  dispose: () => void
 
   setPrompt: (text: string) => void
   setBatchCount: (text: string) => void
@@ -555,6 +556,7 @@ export function createAiDrawController(gateway: AiDrawGateway): AiDrawController
   let revision = 0
   let taskPolling = false
   let unsubscribeGeneration: (() => void) | null = null
+  let unsubscribeStorage: (() => void) | null = null
 
   const state: AiDrawControllerState = {
     loading: true,
@@ -2673,6 +2675,57 @@ export function createAiDrawController(gateway: AiDrawGateway): AiDrawController
     notify()
   }
 
+  async function syncExternalStorageChange(scope: string) {
+    const target = String(scope || 'all').trim()
+    if (target === 'settings' || target === 'all') {
+      const saved = await settingsStore.read().catch(() => null)
+      if (saved) {
+        state.data = normalizeSettings(saved)
+        state.promptHistory = normalizePromptHistory(state.data.promptHistory, state.data.promptHistoryLimit)
+        notify()
+      }
+    }
+    if (target === 'promptLibrary' || target === 'all') {
+      const rawPrompt = await promptLibraryStore.read().catch(() => null)
+      if (rawPrompt) {
+        state.promptLib.data = normalizePromptLibrary(rawPrompt)
+        notify()
+      }
+    }
+    if (target === 'refLibrary' || target === 'all') {
+      const [rawIdx, paths] = await Promise.all([
+        referenceLibraryIndexStore.read().catch(() => null),
+        referenceImages.list().catch(() => null),
+      ])
+      if (rawIdx) state.refLibrary.index = normalizeRefLibraryIndex(rawIdx)
+      if (Array.isArray(paths)) state.refLibrary.paths = paths
+      notify()
+    }
+    if (target === 'comfyWorkflows' || target === 'all') {
+      await loadComfyWorkflows().catch(() => {})
+    }
+    if (target === 'outputImages' || target === 'all') {
+      const dir = await outputImages.getOutputDir().catch(() => '')
+      if (dir) state.outputDir = dir
+      await refreshImageHistoryFromOutputDir().catch(() => {})
+      notify()
+    }
+    if (target === 'taskHistory' || target === 'all') {
+      const savedHistory = await taskHistoryStore.read().catch(() => null)
+      if (Array.isArray(savedHistory)) {
+        state.taskHistory = normalizeTaskHistory(savedHistory, state.data?.taskHistoryLimit)
+        notify()
+      }
+    }
+  }
+
+  function dispose() {
+    unsubscribeGeneration?.()
+    unsubscribeGeneration = null
+    unsubscribeStorage?.()
+    unsubscribeStorage = null
+  }
+
   async function init() {
     state.loading = true
     notify()
@@ -2720,6 +2773,13 @@ export function createAiDrawController(gateway: AiDrawGateway): AiDrawController
       }
     })
 
+    unsubscribeStorage?.()
+    unsubscribeStorage = typeof gateway.onStorageChanged === 'function'
+      ? gateway.onStorageChanged((event) => {
+          void syncExternalStorageChange(event.scope)
+        })
+      : null
+
     const pending = await generation.list(50).catch(() => [])
     const running = Array.isArray(pending)
       ? pending.filter((t) => !isTaskDone(String((t as any)?.status || '')))
@@ -2753,6 +2813,7 @@ export function createAiDrawController(gateway: AiDrawGateway): AiDrawController
       return () => listeners.delete(fn)
     },
     init,
+    dispose,
 
     setPrompt: (text: string) => {
       state.prompt = String(text ?? '')

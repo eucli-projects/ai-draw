@@ -14,3 +14,4 @@ AI 绘图 Fast Window v5 桌面应用（Tauri v2 壳 + Go sidecar 架构）。
 | [开发配置 (`dev/`)](dev/README.md) | 本机编译产物与发版包输出目录覆盖规则 | 需要把构建/打包输出改到自定义目录时 |
 | [启动配置 (`launch/`)](launch/README.md) | 多实例隔离标识、数据目录与开发服务器端口配置 | 本机多分支或同时运行多份实例时 |
 | [开发工具 (`.dev-tools/`)](.dev-tools/README.md) | 仓内分支适配器配置说明 | 调整开分支自动生成规则时 |
+| [外部控制 CLI (`cli/`)](cli/README.md) | `fw-aidraw` 独立命令行工具定位、接入与构建说明 | 通过命令行控制 `ai-draw` 或单独构建 CLI 时 |

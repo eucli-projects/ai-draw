@@ -1,4 +1,5 @@
 import { normalizeImageDataUrlOrBase64 } from '../core/images'
+import { normalizeExternalControlStatus } from '../core/externalControl'
 import { AI_DRAW_DIRECT_EVENT, AI_DRAW_DIRECT_METHOD, type AiDrawDirectEvent } from '../shared/protocol'
 import type { AiDrawGenerationEvent } from '../shared/domain'
 import { createToast } from './createToast'
@@ -83,7 +84,14 @@ export async function createAiDrawDirectGateway(options: AiDrawDirectGatewayOpti
   const hostApi = options.host || {}
   const toast = typeof hostApi.toast === 'function' ? (message: string) => hostApi.toast!(String(message || '')) : createToast()
   const generationListeners = new Set<(event: AiDrawGenerationEvent) => void>()
+  const storageListeners = new Set<(event: { scope: string }) => void>()
   const unsubscribeDirect = direct.subscribe((event) => {
+    if (event.name === AI_DRAW_DIRECT_EVENT.storageChanged) {
+      const payload = event.payload && typeof event.payload === 'object' ? (event.payload as Record<string, unknown>) : {}
+      const scope = String(payload.scope || 'all').trim() || 'all'
+      for (const listener of storageListeners) listener({ scope })
+      return
+    }
     const mapped = mapGenerationEvent(event)
     if (!mapped) return
     for (const listener of generationListeners) listener(mapped)
@@ -195,9 +203,24 @@ export async function createAiDrawDirectGateway(options: AiDrawDirectGatewayOpti
         return () => generationListeners.delete(listener)
       },
     },
+    externalControl: {
+      status: async () =>
+        normalizeExternalControlStatus(await direct.invoke(AI_DRAW_DIRECT_METHOD.externalControlStatus, {})),
+      save: async (draft) =>
+        normalizeExternalControlStatus(await direct.invoke(AI_DRAW_DIRECT_METHOD.externalControlSave, draft)),
+      generateKey: async () => {
+        const res = await direct.invoke<{ apiKey?: string }>(AI_DRAW_DIRECT_METHOD.externalControlGenerateKey, {})
+        return String(res?.apiKey || '').trim()
+      },
+    },
+    onStorageChanged(listener) {
+      storageListeners.add(listener)
+      return () => storageListeners.delete(listener)
+    },
     close: () => {
       unsubscribeDirect()
       generationListeners.clear()
+      storageListeners.clear()
       direct.close()
     },
   }

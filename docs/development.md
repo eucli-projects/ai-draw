@@ -11,6 +11,8 @@
 ```powershell
 pnpm run tauri:dev           # 开发启动（前端端口按 launch/launch.local.json 对齐）
 pnpm run build:backend       # 编译 Go sidecar
+pnpm run build:cli           # 编译独立外部控制 CLI（cli/fw-aidraw.exe）
+pnpm run test:cli            # 运行独立 CLI 单元测试
 pnpm run build:ui            # backend + vite + resources
 pnpm run build:app:dev       # 装配开发态程序目录
 pnpm run build:app           # 装配正式态程序目录
@@ -33,6 +35,6 @@ eucli-run run ai-draw testdata-list   # 查看测试数据生成器预设与主�
 - [general-verification-tools：长期验证原子](../.dev-tools/general-verification-tools/README.md)
 - [eucli-testdata：测试数据生成器](../.dev-tools/eucli-testdata/README.md)
 
-<!-- edm-dep: package.json @ 4e59c650f2ea -->
+<!-- edm-dep: package.json @ e9c2c8273ad3 -->
 <!-- edm-dep: fw-app.json @ 7a4f3f94c433 -->
-<!-- edm-dep: eucli-run.json @ 10a6dee8aa91 -->
+<!-- edm-dep: eucli-run.json @ e1ace610457b -->
