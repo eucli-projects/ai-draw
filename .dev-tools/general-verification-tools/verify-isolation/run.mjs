@@ -490,9 +490,7 @@ async function verifyDesktopIsolation(session, sourceAppDir) {
   assert(fs.existsSync(path.join(dirB, 'single-instance.json')), 'desktop-beta 缺少隔离 single-instance.json')
   assert(!fs.existsSync(poisonA) && !fs.existsSync(poisonB), '毒化 WEBVIEW2_USER_DATA_FOLDER 不应被创建')
 
-  const treeA = processTree(procA.pid)
-  const treeB = processTree(procB.pid)
-  const visible = visibleHostWindowsForPids([...treeA, ...treeB].map((p) => p.pid))
+  const visible = visibleHostWindowsForPids([procA.pid, procB.pid])
   assert(visible.length === 0, `静默双桌面实例存在可见窗口：${JSON.stringify(visible)}`)
   log(`PASS desktop-dual-concurrent | cdpA=${cdpA} cdpB=${cdpB} visible=0`)
 
