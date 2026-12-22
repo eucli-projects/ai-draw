@@ -51,4 +51,4 @@ node scripts/run-eucli-actions.mjs verify-instances
 
 封装统一由零依赖的 `scripts/run-eucli-actions.mjs` 驱动：只按动作名读取 `eucli-run.json` 顺序执行并透传退出码，支持多层嵌套封装并通过调用栈环境变量拒绝循环引用。
 
-<!-- edm-dep: eucli-run.json @ f9ccc83dd97f -->
+<!-- edm-dep: eucli-run.json @ e66768caf626 -->
