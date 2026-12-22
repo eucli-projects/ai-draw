@@ -27,18 +27,21 @@ pnpm run apps:version:check  # 校验版本号一致性
 | --- | --- |
 | `node scripts/run-eucli-actions.mjs --list` | 查看全部可用动作名 |
 | `node scripts/run-eucli-actions.mjs verify-static` | 静态门禁：TS/ESLint/Go Lint/Clippy + 密钥扫描 + 版本一致性 |
-| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、独立 CLI、CLI 集成、Rust、工具与隔离底座自测） |
-| `node scripts/run-eucli-actions.mjs verify-instances` | 真机自隔离闭环：双实例隔离自检 + 测试数据 RPC 验收 + 界面快检与属性探索 + 桌面静默实机 |
+| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、独立 CLI、CLI 集成、Rust、工具、`localinst` 与 `ci-route` 自测） |
+| `node scripts/run-eucli-actions.mjs verify-instances` | 默认路由到云端 CI 执行全量真机实例验收（未提交/未推送时拦截并提示） |
+| `node scripts/run-eucli-actions.mjs verify-instances-local` | 本机兜底：真机自隔离闭环（双实例隔离自检 + 测试数据 RPC 验收 + 界面快检与属性探索 + 桌面静默实机） |
 | `node scripts/run-eucli-actions.mjs package` | 正式编译并装配 Windows 商店基础成品包（zip） |
 | `node scripts/run-eucli-actions.mjs ci-status` | 查看最近 5 次云端 CI 运行状态（`gh run list --limit 5`） |
 | `node scripts/run-eucli-actions.mjs ci-watch` | 以 30 秒间隔观察云端 CI 直到结束并透传退出码（`gh run watch --interval 30 --exit-status`） |
 | `eucli-run run ai-draw verify-fast` | 本地快速闭环：静态检查 + 属性单测 + CLI 端到端 + 轻量界面验收 |
-| `eucli-run run ai-draw verify-all` | 本地整仓全量验收：静态 + 全部单测 + 界面快检 + 测试数据真机 + 桌面静默实机 |
+| `eucli-run run ai-draw verify-all` | 默认路由到云端 CI 执行整仓全量验收（复用已有结果或按 30 秒间隔接管） |
+| `eucli-run run ai-draw verify-all-local` | 本机兜底：整仓全量验收（`verify-static` → `verify-unit` → `verify-instances-local`） |
 | `eucli-run run ai-draw testdata-list` | 查看测试数据生成器预设与主题清单 |
 
 底层 `atom-*` 原子可单独直调，上层 `verify-*` 只按动作名做自由叠层封装；真实契约与完整动作清单以 [eucli-run.json](../eucli-run.json) 为准。各组件的参数细节与产物说明由各工具自述，导航如下：
 
 - [.dev-tools：开发工具与分支适配器](../.dev-tools/README.md)
+- [ci-route：默认云端 CI 路由器](../.dev-tools/ci-route/README.md)
 - [general-verification-tools：长期验证原子](../.dev-tools/general-verification-tools/README.md)
 - [eucli-testdata：测试数据生成器](../.dev-tools/eucli-testdata/README.md)
 
@@ -46,7 +49,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 仓库通过 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 GitHub Actions `windows-latest` 上运行薄外壳云端验证（直接调用 `node scripts/run-eucli-actions.mjs`）：
 
-- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测、独立 CLI 集成测试、隔离底座单测与属性测试）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances`（真机双实例自隔离自检、测试数据 RPC 验收、无头原生 CDP 界面快检与属性探索、静默桌面实机验收）→ 上传 14 天构建产物。
+- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测、独立 CLI 集成测试、隔离底座与云端路由器单测、属性测试）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances-local`（真机双实例自隔离自检、测试数据 RPC 验收、无头原生 CDP 界面快检与属性探索、静默桌面实机验收，避免触发 `ci-route` 防递归守卫）→ 上传 14 天构建产物。
 - **零外部租约依赖**：全部实机验收直接由仓内零依赖隔离底座 `.dev-tools/common/localinst/` 驱动，本地与云端 CI 共享同一套入口与隔离边界。
 
 推荐日常协作流程：
