@@ -212,3 +212,31 @@ func TestConfigCommandsDualOutputErrorCodesAndFileChannels(t *testing.T) {
 		t.Fatalf("expected config removed after clear")
 	}
 }
+
+func TestEnvConnectionOverridesPrecedenceAndValidation(t *testing.T) {
+	fb := newFakeBackend(t)
+	missingCfg := filepath.Join(t.TempDir(), "nonexistent.json")
+	t.Setenv("FW_AIDRAW_CONFIG", missingCfg)
+	t.Setenv("FW_AIDRAW_HOST", fb.host)
+	t.Setenv("FW_AIDRAW_PORT", strconv.Itoa(fb.port))
+	t.Setenv("FW_AIDRAW_KEY", cliTestKey)
+
+	// Env alone connects without config.json.
+	code, out, errOut := execApp("", "--json", "health")
+	if code != ExitOK || !strings.Contains(out, `"service": "ai-draw"`) {
+		t.Fatalf("env-only health failed: code=%d out=%q err=%q", code, out, errOut)
+	}
+
+	// CLI --key overrides FW_AIDRAW_KEY -> 401 ExitAuth.
+	code, _, _ = execApp("", "--key", "aidk_cli_override_wrong_key", "health")
+	if code != ExitAuth {
+		t.Fatalf("expected CLI --key to override env and return ExitAuth(4), got %d", code)
+	}
+
+	// Invalid FW_AIDRAW_PORT fails fast with ExitEnv(3).
+	t.Setenv("FW_AIDRAW_PORT", "not-a-port")
+	code, _, errOut = execApp("", "health")
+	if code != ExitEnv || !strings.Contains(errOut, "FW_AIDRAW_PORT") {
+		t.Fatalf("expected invalid env port ExitEnv(3), got code=%d err=%q", code, errOut)
+	}
+}

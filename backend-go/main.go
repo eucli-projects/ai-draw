@@ -2,14 +2,11 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strings"
 )
 
 const protocolVersion = 1
@@ -22,32 +19,42 @@ func main() {
 }
 
 func run() error {
-	token := strings.TrimSpace(os.Getenv("FW_APP_SESSION_TOKEN"))
-	if token == "" {
-		return errors.New("ai-draw-backend missing FW_APP_SESSION_TOKEN")
+	cfg, err := parseRuntimeConfig(os.Args[1:], os.LookupEnv)
+	if err != nil {
+		return err
 	}
 
-	direct, err := newDirectServer(token, resolveDataDir())
+	dirLock, err := acquireDataDirLock(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dirLock.Close() }()
+
+	direct, err := newDirectServer(cfg.Token, cfg.DataDir)
 	if err != nil {
 		return err
 	}
 	defer direct.dispose()
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	bindAddr := fmt.Sprintf("127.0.0.1:%d", cfg.Port)
+	listener, err := net.Listen("tcp", bindAddr)
 	if err != nil {
-		return fmt.Errorf("failed to bind local websocket: %w", err)
+		return fmt.Errorf("failed to bind local websocket %s: %w", bindAddr, err)
 	}
 
 	server := &http.Server{Handler: direct}
 
 	addr := listener.Addr().(*net.TCPAddr)
-	writeReady(addr.Port)
+	if err := writeReady(addr.Port); err != nil {
+		_ = listener.Close()
+		return err
+	}
 	log.Printf("ready {\"url\":\"ws://127.0.0.1:%d\"}", addr.Port)
 
 	return server.Serve(listener)
 }
 
-func writeReady(port int) {
+func writeReady(port int) error {
 	ready := map[string]any{
 		"type": "ready",
 		"ipc": map[string]any{
@@ -57,22 +64,10 @@ func writeReady(port int) {
 			"protocolVersion": protocolVersion,
 		},
 	}
-	line, _ := json.Marshal(ready)
-	fmt.Println(string(line))
-}
-
-func resolveDataDir() string {
-	dataDir := strings.TrimSpace(os.Getenv("FW_APP_DATA_DIR"))
-	if dataDir == "" {
-		dataDir = filepath.Join(mustGetwd(), "data")
-	}
-	return dataDir
-}
-
-func mustGetwd() string {
-	wd, err := os.Getwd()
+	line, err := json.Marshal(ready)
 	if err != nil {
-		return "."
+		return fmt.Errorf("marshal ready frame failed: %w", err)
 	}
-	return wd
+	fmt.Println(string(line))
+	return nil
 }

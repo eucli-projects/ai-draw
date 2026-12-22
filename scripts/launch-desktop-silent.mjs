@@ -1,151 +1,149 @@
-// 完整静默实机档托管进程：把应用包复制到租约临时目录，写入独立启动配置后静默拉起。
-// 源应用目录只读，运行期全部落在租约目录。
+#!/usr/bin/env node
+// 完整静默实机档启动器：把源应用目录复制到隔离临时目录，通过 CLI 参数静默拉起桌面客户端。
+//
+// 纯 Node ESM、零第三方依赖；支持 CLI 参数与环境变量（优先级 CLI > Env），绝不改写源应用目录。
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { execFile, spawn } from 'node:child_process'
 
-const LOG_PREFIX = '[desktop-silent]'
 const APP_EXE_NAME = 'ai-draw-app.exe'
-const LAUNCH_CONFIG_FILE = 'launch.local.json'
-const POISON_WEBVIEW2_DIR_NAME = 'poison-webview2-env'
 
-const state = {
-  stopping: false,
-  app: null,
+function parseCliArgs(argv) {
+  const out = {}
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]
+    const readVal = (flag) => {
+      if (i + 1 >= argv.length) throw new Error(`参数 ${flag} 缺少取值`)
+      i += 1
+      return argv[i]
+    }
+    if (token === '--app-dir') out.appDir = readVal('--app-dir')
+    else if (token.startsWith('--app-dir=')) out.appDir = token.slice('--app-dir='.length)
+    else if (token === '--temp-dir') out.tempDir = readVal('--temp-dir')
+    else if (token.startsWith('--temp-dir=')) out.tempDir = token.slice('--temp-dir='.length)
+    else if (token === '--data-dir') out.dataDir = readVal('--data-dir')
+    else if (token.startsWith('--data-dir=')) out.dataDir = token.slice('--data-dir='.length)
+    else if (token === '--instance') out.instance = readVal('--instance')
+    else if (token.startsWith('--instance=')) out.instance = token.slice('--instance='.length)
+    else if (token === '--cdp-port') out.cdpPort = readVal('--cdp-port')
+    else if (token.startsWith('--cdp-port=')) out.cdpPort = token.slice('--cdp-port='.length)
+    else throw new Error(`未知参数：${token}`)
+  }
+  return out
 }
 
-function fail(message) {
-  process.stderr.write(`${LOG_PREFIX} ${message}\n`)
-  process.exit(1)
-}
-
-function log(message) {
-  process.stderr.write(`${LOG_PREFIX} ${message}\n`)
-}
-
-function requiredEnv(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) fail(`缺少环境变量 ${name}`)
+function readRequired(cliVal, envName) {
+  const value = cliVal !== undefined ? String(cliVal).trim() : String(process.env[envName] ?? '').trim()
+  if (!value) throw new Error(`缺少必需配置（CLI 或环境变量 ${envName}）`)
   return value
 }
 
-function parsePort(raw, name) {
+function readPort(cliVal, envName) {
+  const raw = readRequired(cliVal, envName)
   const port = Number(raw)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    fail(`环境变量 ${name} 不是合法端口: ${raw}`)
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new Error(`端口配置不合法（${envName}）：${raw}`)
   }
   return port
 }
 
-function killTree(child, label) {
-  if (!child || child.pid === undefined) return Promise.resolve()
-  if (process.platform === 'win32') {
-    return new Promise(resolve => {
-      execFile(
-        'taskkill',
-        ['/pid', String(child.pid), '/T', '/F'],
-        { windowsHide: true },
-        error => {
-          if (error) log(`回收 ${label} 进程树时 taskkill 返回: ${error.message}`)
-          resolve()
-        },
-      )
-    })
-  }
-  return new Promise(resolve => {
-    try {
-      child.kill('SIGTERM')
-    } catch (error) {
-      log(`回收 ${label} 进程失败: ${String(error?.message || error)}`)
-    }
-    resolve()
-  })
+function log(message) {
+  process.stderr.write(`[launch-desktop-silent] ${message}\n`)
 }
 
-async function shutdown(code, reason) {
-  if (state.stopping) return
-  state.stopping = true
-  log(`开始回收（${reason}）`)
-  await killTree(state.app, 'ai-draw-app')
-  process.exit(code)
+const cli = parseCliArgs(process.argv.slice(2))
+const sourceAppDir = path.resolve(readRequired(cli.appDir, 'AI_DRAW_SILENT_APP_DIR'))
+const tempDir = path.resolve(readRequired(cli.tempDir, 'AI_DRAW_SILENT_TEMP_DIR'))
+const cdpPort = readPort(cli.cdpPort, 'AI_DRAW_SILENT_CDP_PORT')
+const instance = readRequired(cli.instance, 'AI_DRAW_SILENT_INSTANCE')
+const dataDir = path.resolve(readRequired(cli.dataDir, 'AI_DRAW_SILENT_DATA_DIR'))
+
+const sourceExe = path.join(sourceAppDir, APP_EXE_NAME)
+if (!fs.existsSync(sourceExe) || !fs.statSync(sourceExe).isFile()) {
+  throw new Error(`源应用目录缺少 ${APP_EXE_NAME}：${sourceAppDir}`)
+}
+
+const runDir = path.join(tempDir, 'app')
+const targetExe = path.join(runDir, APP_EXE_NAME)
+const poisonWebviewDir = path.join(tempDir, 'poison-webview2-env')
+
+fs.rmSync(runDir, { recursive: true, force: true })
+fs.rmSync(poisonWebviewDir, { recursive: true, force: true })
+fs.mkdirSync(runDir, { recursive: true })
+fs.cpSync(sourceAppDir, runDir, { recursive: true })
+
+log(`源应用目录：${sourceAppDir}`)
+log(`隔离应用目录：${runDir}`)
+log(`隔离数据目录：${dataDir}`)
+log(`毒化 WEBVIEW2_USER_DATA_FOLDER：${poisonWebviewDir}`)
+log(`CDP 端口：${cdpPort}`)
+
+let child = null
+let shuttingDown = false
+
+function killProcessTree(target) {
+  if (!target || target.exitCode !== null || target.signalCode !== null) return
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(target.pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    })
+    return
+  }
+  try {
+    target.kill('SIGTERM')
+  } catch {
+    // 子进程已退出时无需处理。
+  }
+}
+
+function shutdown(exitCode) {
+  if (shuttingDown) return
+  shuttingDown = true
+  killProcessTree(child)
+  process.exit(exitCode)
 }
 
 process.on('SIGINT', () => {
-  void shutdown(0, 'SIGINT')
+  log('收到 SIGINT，回收桌面进程树')
+  shutdown(0)
 })
 process.on('SIGTERM', () => {
-  void shutdown(0, 'SIGTERM')
+  log('收到 SIGTERM，回收桌面进程树')
+  shutdown(0)
 })
 
-function prepareRunDir(appDir, tempDir, instance, dataDir) {
-  const runDir = path.join(tempDir, 'app')
-  fs.rmSync(runDir, { recursive: true, force: true })
-  fs.mkdirSync(path.dirname(runDir), { recursive: true })
-  fs.cpSync(appDir, runDir, { recursive: true })
-
-  const exePath = path.join(runDir, APP_EXE_NAME)
-  if (!fs.existsSync(exePath)) fail(`应用包缺少 ${APP_EXE_NAME}: ${exePath}`)
-
-  // 直接序列化 JSON，避免文本模板替换破坏 Windows 路径中的反斜杠。
-  fs.writeFileSync(
-    path.join(runDir, LAUNCH_CONFIG_FILE),
-    `${JSON.stringify({ instance, dataDir }, null, 2)}\n`,
-    'utf8',
-  )
-  return { runDir, exePath }
-}
-
-function launchApp(runDir, exePath, cdpPort, tempDir) {
-  const poisonWebView2Dir = path.join(tempDir, POISON_WEBVIEW2_DIR_NAME)
-  fs.rmSync(poisonWebView2Dir, { recursive: true, force: true })
-  const child = spawn(exePath, ['--fw-launched', '--fw-action', 'hide'], {
+child = spawn(
+  targetExe,
+  [
+    '--instance',
+    instance,
+    '--data-dir',
+    dataDir,
+    '--cdp-port',
+    String(cdpPort),
+    '--fw-launched',
+    '--fw-action',
+    'hide',
+  ],
+  {
     cwd: runDir,
     env: {
       ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
-      WEBVIEW2_USER_DATA_FOLDER: poisonWebView2Dir,
+      WEBVIEW2_USER_DATA_FOLDER: poisonWebviewDir,
     },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: 'inherit',
     windowsHide: true,
-  })
-  state.app = child
+  },
+)
 
-  child.stdout.setEncoding('utf8')
-  child.stdout.on('data', chunk => process.stderr.write(`${LOG_PREFIX} [app] ${chunk}`))
-  child.stderr.setEncoding('utf8')
-  child.stderr.on('data', chunk => process.stderr.write(`${LOG_PREFIX} [app] ${chunk}`))
-
-  child.on('error', error => {
-    log(`拉起 ai-draw-app.exe 失败: ${error.message}`)
-    void shutdown(1, 'app error')
-  })
-  child.on('exit', (code, signal) => {
-    if (state.stopping) return
-    log(`ai-draw-app.exe 已退出（code=${code}, signal=${signal}）`)
-    void shutdown(code && code > 0 ? code : 1, 'app exited')
-  })
-
-  log(`ai-draw-app.exe 已启动：${exePath}（CDP ${cdpPort}）`)
-}
-
-function main() {
-  const sourceAppDir = path.resolve(requiredEnv('AI_DRAW_SILENT_APP_DIR'))
-  const tempDir = path.resolve(requiredEnv('AI_DRAW_SILENT_TEMP_DIR'))
-  const dataDir = path.resolve(requiredEnv('AI_DRAW_SILENT_DATA_DIR'))
-  const instance = requiredEnv('AI_DRAW_SILENT_INSTANCE')
-  const cdpPort = parsePort(requiredEnv('AI_DRAW_SILENT_CDP_PORT'), 'AI_DRAW_SILENT_CDP_PORT')
-
-  if (!fs.existsSync(sourceAppDir) || !fs.statSync(sourceAppDir).isDirectory()) {
-    fail(`AI_DRAW_SILENT_APP_DIR 不存在: ${sourceAppDir}`)
-  }
-
-  const { runDir, exePath } = prepareRunDir(sourceAppDir, tempDir, instance, dataDir)
-  launchApp(runDir, exePath, cdpPort, tempDir)
-}
-
-try {
-  main()
-} catch (error) {
-  fail(String(error?.message || error))
-}
+child.on('error', (error) => {
+  log(`桌面客户端启动失败：${error.message}`)
+  shutdown(1)
+})
+child.on('exit', (code, signal) => {
+  if (shuttingDown) return
+  log(`桌面客户端已退出（code=${code ?? 'null'}, signal=${signal ?? 'null'}）`)
+  shutdown(code && code > 0 ? code : 1)
+})

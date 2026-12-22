@@ -67,3 +67,25 @@ func TestDefaultPathStaysNextToExecutable(t *testing.T) {
 		t.Fatalf("expected portable path %q, got %q", want, got)
 	}
 }
+
+func TestResolvePathPrecedenceCLIOverEnvOverDefault(t *testing.T) {
+	envPath := filepath.Join(t.TempDir(), "env-config.json")
+	cliPath := filepath.Join(t.TempDir(), "cli-config.json")
+	t.Setenv(EnvConfigPath, envPath)
+
+	gotEnv, err := ResolvePath("")
+	if err != nil {
+		t.Fatalf("ResolvePath env failed: %v", err)
+	}
+	if gotEnv != envPath {
+		t.Fatalf("expected env path %q, got %q", envPath, gotEnv)
+	}
+
+	gotCLI, err := ResolvePath(cliPath)
+	if err != nil {
+		t.Fatalf("ResolvePath cli failed: %v", err)
+	}
+	if gotCLI != cliPath {
+		t.Fatalf("expected cli path %q, got %q", cliPath, gotCLI)
+	}
+}

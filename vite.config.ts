@@ -44,7 +44,7 @@ function devBackendBridge(): Plugin {
   }
 }
 
-const devCacheDir = String(process.env.AI_DRAW_DEV_CACHE_DIR || '').trim()
+const devCacheDir = String(process.env.AI_DRAW_VITE_CACHE_DIR || process.env.AI_DRAW_DEV_CACHE_DIR || '').trim()
 
 export default defineConfig({
   clearScreen: false,

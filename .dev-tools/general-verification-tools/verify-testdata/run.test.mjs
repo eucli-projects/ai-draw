@@ -9,10 +9,8 @@ import {
   PLACEHOLDER_URL,
   PROTOCOL_VERSION,
   assertHelloPayload,
-  assertLeaseAbsentPayload,
   assertPngDataUrl,
   assertPromptLibraryPayload,
-  assertProtectReportPayload,
   assertReferenceIndexPayload,
   assertShowcaseSettingsPayload,
   assertTaskHistoryPayload,
@@ -190,29 +188,5 @@ test('PNG 魔数校验覆盖 data URL 与裸缓冲', () => {
   assert.throws(
     () => assertPngDataUrl(`data:image/png;base64,${Buffer.from('not-a-png').toString('base64')}`, '样本图'),
     /PNG 魔数/u,
-  )
-})
-
-test('assertProtectReportPayload 与 assertLeaseAbsentPayload 校验收尾事实', () => {
-  assert.deepEqual(
-    assertProtectReportPayload({
-      ok: true,
-      data: { protectReport: { clean: true, git: { changed: false }, directories: [{}, {}] } },
-    }),
-    { clean: true, gitChanged: false, directoryCount: 2 },
-  )
-  assert.throws(
-    () => assertProtectReportPayload({ data: { protectReport: { clean: false } } }),
-    /protectReport.clean 不为 true/u,
-  )
-  assert.throws(() => assertProtectReportPayload({ data: {} }), /缺少 protectReport/u)
-
-  assert.deepEqual(
-    assertLeaseAbsentPayload([{ leaseId: 'other', name: 'other' }], { leaseId: 'id-1', leaseName: 'name-1' }),
-    { activeLeases: 1 },
-  )
-  assert.throws(
-    () => assertLeaseAbsentPayload([{ leaseId: 'id-1', name: 'name-1' }], { leaseId: 'id-1', leaseName: 'name-1' }),
-    /仍残留在活跃列表中/u,
   )
 })

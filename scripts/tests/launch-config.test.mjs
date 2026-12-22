@@ -25,10 +25,13 @@ function withTempApp(localConfig, fn) {
   }
 }
 
-function devPortIn(root) {
+function devPortIn(root, extraEnv = {}) {
   const lib = new URL('file:///' + path.join(root, 'scripts', 'lib', 'launch-config.mjs').replaceAll('\\', '/')).href
+  const env = { ...process.env, ...extraEnv }
+  if (!('AI_DRAW_DEV_SERVER_PORT' in extraEnv)) delete env.AI_DRAW_DEV_SERVER_PORT
   return spawnSync(process.execPath, ['--input-type=module', '-e', `import { devServerPort } from ${JSON.stringify(lib)}; console.log(devServerPort())`], {
     encoding: 'utf8',
+    env,
   })
 }
 
@@ -48,11 +51,24 @@ test('本地启动配置的 devServerPort 生效', () => {
   })
 })
 
+test('环境变量 AI_DRAW_DEV_SERVER_PORT 优先于 launch.local.json', () => {
+  withTempApp('{ "instance": "012-fix", "devServerPort": 20001 }', root => {
+    const child = devPortIn(root, { AI_DRAW_DEV_SERVER_PORT: '21439' })
+    assert.equal(child.status, 0, child.stderr)
+    assert.equal(child.stdout.trim(), '21439')
+  })
+})
+
 test('非法端口直接报错，不回退默认值', () => {
   withTempApp('{ "devServerPort": 0 }', root => {
     const child = devPortIn(root)
     assert.notEqual(child.status, 0)
     assert.match(child.stderr, /devServerPort 不合法/)
+  })
+  withTempApp('{ "devServerPort": 20001 }', root => {
+    const child = devPortIn(root, { AI_DRAW_DEV_SERVER_PORT: '0' })
+    assert.notEqual(child.status, 0)
+    assert.match(child.stderr, /AI_DRAW_DEV_SERVER_PORT/)
   })
 })
 

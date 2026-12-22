@@ -1,217 +1,246 @@
-// 轻量快检档托管进程：拉起 Go 侧车，解析 ready 帧后启动 Vite 开发服务器。
-// 全部运行数据由调用方（eucli-inst 租约）通过环境变量注入，本进程不写源码工作区。
+#!/usr/bin/env node
+// 轻量快检档开发桥接：拉起 Go 侧车，解析就绪帧后启动 Vite 开发服务器。
+//
+// 纯 Node ESM、零第三方依赖；支持 CLI 参数与环境变量（优先级 CLI > Env），
+// 所有运行数据与 Vite 缓存收口在调用方传入的隔离目录内，绝不污染源码工作区。
+import { spawn, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { execFile, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const LOG_PREFIX = '[dev-web-harness]'
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-const state = {
-  stopping: false,
-  backend: null,
-  vite: null,
+function parseCliArgs(argv) {
+  const out = {}
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]
+    const readVal = (flag) => {
+      if (i + 1 >= argv.length) throw new Error(`参数 ${flag} 缺少取值`)
+      i += 1
+      return argv[i]
+    }
+    if (token === '--web-port') out.webPort = readVal('--web-port')
+    else if (token.startsWith('--web-port=')) out.webPort = token.slice('--web-port='.length)
+    else if (token === '--data-dir') out.dataDir = readVal('--data-dir')
+    else if (token.startsWith('--data-dir=')) out.dataDir = token.slice('--data-dir='.length)
+    else if (token === '--temp-dir') out.tempDir = readVal('--temp-dir')
+    else if (token.startsWith('--temp-dir=')) out.tempDir = token.slice('--temp-dir='.length)
+    else if (token === '--backend-exe') out.backendExe = readVal('--backend-exe')
+    else if (token.startsWith('--backend-exe=')) out.backendExe = token.slice('--backend-exe='.length)
+    else if (token === '--vite-cache-dir') out.viteCacheDir = readVal('--vite-cache-dir')
+    else if (token.startsWith('--vite-cache-dir=')) out.viteCacheDir = token.slice('--vite-cache-dir='.length)
+    else if (token === '--backend-port') out.backendPort = readVal('--backend-port')
+    else if (token.startsWith('--backend-port=')) out.backendPort = token.slice('--backend-port='.length)
+    else throw new Error(`未知参数：${token}`)
+  }
+  return out
 }
 
-function fail(message) {
-  process.stderr.write(`${LOG_PREFIX} ${message}\n`)
-  process.exit(1)
+function readRequired(cliVal, envName) {
+  const raw = cliVal !== undefined ? String(cliVal).trim() : String(process.env[envName] ?? '').trim()
+  if (!raw) throw new Error(`缺少必需配置（CLI 或环境变量 ${envName}）`)
+  return raw
 }
 
-function log(message) {
-  process.stderr.write(`${LOG_PREFIX} ${message}\n`)
-}
-
-function requiredEnv(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) fail(`缺少环境变量 ${name}`)
-  return value
-}
-
-function parsePort(raw, name) {
+function readPort(cliVal, envName, { allowZero = false, optional = false } = {}) {
+  const raw = cliVal !== undefined ? String(cliVal).trim() : String(process.env[envName] ?? '').trim()
+  if (!raw) {
+    if (optional) return null
+    throw new Error(`缺少必需端口配置（CLI 或环境变量 ${envName}）`)
+  }
   const port = Number(raw)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    fail(`环境变量 ${name} 不是合法端口: ${raw}`)
+  const valid = Number.isInteger(port) && ((port >= 1 && port <= 65535) || (allowZero && port === 0))
+  if (!valid) {
+    throw new Error(`端口配置不合法（${envName}）：${raw}`)
   }
   return port
 }
 
-function killTree(child, label) {
-  if (!child || child.pid === undefined) return Promise.resolve()
+function log(message) {
+  process.stderr.write(`[dev-web-harness] ${message}\n`)
+}
+
+const cli = parseCliArgs(process.argv.slice(2))
+const webPort = readPort(cli.webPort, 'AI_DRAW_HARNESS_WEB_PORT')
+const dataDir = path.resolve(readRequired(cli.dataDir, 'AI_DRAW_HARNESS_DATA_DIR'))
+const tempDir = path.resolve(readRequired(cli.tempDir, 'AI_DRAW_HARNESS_TEMP_DIR'))
+const backendExe = path.resolve(REPO_ROOT, readRequired(cli.backendExe, 'AI_DRAW_HARNESS_BACKEND_EXE'))
+const backendPort = readPort(cli.backendPort, 'AI_DRAW_HARNESS_BACKEND_PORT', {
+  allowZero: true,
+  optional: true,
+})
+const viteCacheDir = path.resolve(
+  cli.viteCacheDir !== undefined && String(cli.viteCacheDir).trim() !== ''
+    ? String(cli.viteCacheDir).trim()
+    : (process.env.AI_DRAW_VITE_CACHE_DIR || process.env.AI_DRAW_DEV_CACHE_DIR || path.join(tempDir, 'vite-cache')),
+)
+
+if (!fs.existsSync(backendExe) || !fs.statSync(backendExe).isFile()) {
+  throw new Error(`侧车可执行文件不存在：${backendExe}`)
+}
+for (const dir of [dataDir, tempDir]) {
+  fs.mkdirSync(dir, { recursive: true })
+}
+
+const sessionToken = crypto.randomBytes(32).toString('hex')
+const viteEntry = path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
+if (!fs.existsSync(viteEntry)) {
+  throw new Error(`Vite 入口不存在：${viteEntry}；请先运行 pnpm install`)
+}
+
+let backend = null
+let vite = null
+let backendReady = false
+let shuttingDown = false
+
+function killProcessTree(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return
   if (process.platform === 'win32') {
-    return new Promise(resolve => {
-      execFile(
-        'taskkill',
-        ['/pid', String(child.pid), '/T', '/F'],
-        { windowsHide: true },
-        error => {
-          if (error) log(`回收 ${label} 进程树时 taskkill 返回: ${error.message}`)
-          resolve()
-        },
-      )
-    })
-  }
-  return new Promise(resolve => {
-    try {
-      child.kill('SIGTERM')
-    } catch (error) {
-      log(`回收 ${label} 进程失败: ${String(error?.message || error)}`)
-    }
-    resolve()
-  })
-}
-
-async function shutdown(code, reason) {
-  if (state.stopping) return
-  state.stopping = true
-  log(`开始回收（${reason}）`)
-  await Promise.all([killTree(state.vite, 'vite'), killTree(state.backend, 'backend')])
-  process.exit(code)
-}
-
-process.on('SIGINT', () => {
-  void shutdown(0, 'SIGINT')
-})
-process.on('SIGTERM', () => {
-  void shutdown(0, 'SIGTERM')
-})
-
-function startBackend(backendExe, dataDir) {
-  const token = crypto.randomBytes(32).toString('hex')
-
-  return new Promise((resolve, reject) => {
-    const child = spawn(backendExe, [], {
-      cwd: appDir,
-      env: {
-        ...process.env,
-        FW_APP_SESSION_TOKEN: token,
-        FW_APP_DATA_DIR: dataDir,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+      stdio: 'ignore',
       windowsHide: true,
     })
-    state.backend = child
-
-    let settled = false
-    let stdoutBuffer = ''
-    let stderrTail = ''
-
-    child.stdout.setEncoding('utf8')
-    child.stdout.on('data', chunk => {
-      stdoutBuffer += chunk
-      let newlineIndex = stdoutBuffer.indexOf('\n')
-      while (newlineIndex >= 0) {
-        const line = stdoutBuffer.slice(0, newlineIndex).trim()
-        stdoutBuffer = stdoutBuffer.slice(newlineIndex + 1)
-        newlineIndex = stdoutBuffer.indexOf('\n')
-        if (!line) continue
-        let frame = null
-        try {
-          frame = JSON.parse(line)
-        } catch {
-          log(`backend stdout: ${line}`)
-          continue
-        }
-        if (settled) continue
-        const url = String(frame?.ipc?.url || '').trim()
-        if (frame?.type === 'ready' && url.startsWith('ws://127.0.0.1:')) {
-          settled = true
-          resolve({ child, url, token })
-        }
-      }
-    })
-
-    child.stderr.setEncoding('utf8')
-    child.stderr.on('data', chunk => {
-      stderrTail = `${stderrTail}${chunk}`.slice(-4000)
-      process.stderr.write(`${LOG_PREFIX} [backend] ${chunk}`)
-    })
-
-    child.on('error', error => {
-      if (settled) {
-        log(`backend 进程错误: ${error.message}`)
-      } else {
-        settled = true
-        reject(new Error(`启动 ai-draw-backend.exe 失败: ${error.message}`))
-      }
-    })
-
-    child.on('exit', (code, signal) => {
-      if (state.stopping) return
-      if (!settled) {
-        settled = true
-        reject(new Error(`ai-draw-backend.exe 在 ready 前退出（code=${code}, signal=${signal}）\n${stderrTail}`))
-        return
-      }
-      log(`backend 意外退出（code=${code}, signal=${signal}）`)
-      void shutdown(1, 'backend exited')
-    })
-  })
+    return
+  }
+  try {
+    child.kill('SIGTERM')
+  } catch {
+    // 子进程已退出时无需处理。
+  }
 }
 
-function startVite(webPort, backendUrl, token, dataDir, tempDir) {
-  const viteBin = path.join(appDir, 'node_modules', 'vite', 'bin', 'vite.js')
-  if (!fs.existsSync(viteBin)) throw new Error(`找不到 Vite 入口: ${viteBin}（请先执行 pnpm install）`)
+function shutdown(exitCode) {
+  if (shuttingDown) return
+  shuttingDown = true
+  killProcessTree(vite)
+  killProcessTree(backend)
+  process.exit(exitCode)
+}
 
-  const child = spawn(
+function startVite(backendUrl) {
+  if (vite || shuttingDown) return
+  log(`侧车就绪：${backendUrl}；启动 Vite（端口 ${webPort}）`)
+  vite = spawn(
     process.execPath,
-    [viteBin, '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
+    [
+      viteEntry,
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(webPort),
+      '--strictPort',
+    ],
     {
-      cwd: appDir,
+      cwd: REPO_ROOT,
       env: {
         ...process.env,
         AI_DRAW_DEV_BACKEND_URL: backendUrl,
-        AI_DRAW_DEV_BACKEND_TOKEN: token,
+        AI_DRAW_DEV_BACKEND_TOKEN: sessionToken,
         AI_DRAW_DEV_DATA_DIR: dataDir,
-        AI_DRAW_DEV_CACHE_DIR: path.join(tempDir, 'vite-cache'),
+        AI_DRAW_VITE_CACHE_DIR: viteCacheDir,
+        AI_DRAW_DEV_CACHE_DIR: viteCacheDir,
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: 'inherit',
       windowsHide: true,
     },
   )
-  state.vite = child
-
-  child.stdout.setEncoding('utf8')
-  child.stdout.on('data', chunk => process.stderr.write(`${LOG_PREFIX} [vite] ${chunk}`))
-  child.stderr.setEncoding('utf8')
-  child.stderr.on('data', chunk => process.stderr.write(`${LOG_PREFIX} [vite] ${chunk}`))
-
-  child.on('error', error => {
-    log(`Vite 进程错误: ${error.message}`)
-    void shutdown(1, 'vite error')
+  vite.on('error', (error) => {
+    log(`Vite 启动失败：${error.message}`)
+    shutdown(1)
   })
-  child.on('exit', (code, signal) => {
-    if (state.stopping) return
-    log(`Vite 意外退出（code=${code}, signal=${signal}）`)
-    void shutdown(1, 'vite exited')
+  vite.on('exit', (code, signal) => {
+    if (shuttingDown) return
+    log(`Vite 已退出（code=${code ?? 'null'}, signal=${signal ?? 'null'}）`)
+    shutdown(code && code > 0 ? code : 1)
   })
-
-  log(`Vite 已启动：http://127.0.0.1:${webPort}/`)
 }
 
-async function main() {
-  const webPort = parsePort(requiredEnv('AI_DRAW_HARNESS_WEB_PORT'), 'AI_DRAW_HARNESS_WEB_PORT')
-  const dataDir = path.resolve(requiredEnv('AI_DRAW_HARNESS_DATA_DIR'))
-  const tempDir = path.resolve(requiredEnv('AI_DRAW_HARNESS_TEMP_DIR'))
-  const backendExe = path.resolve(appDir, requiredEnv('AI_DRAW_HARNESS_BACKEND_EXE'))
-
-  if (!fs.existsSync(backendExe) || !fs.statSync(backendExe).isFile()) {
-    fail(`AI_DRAW_HARNESS_BACKEND_EXE 不存在: ${backendExe}`)
+function handleBackendLine(line) {
+  if (!line) return
+  let frame = null
+  try {
+    frame = JSON.parse(line)
+  } catch {
+    log(`侧车输出：${line}`)
+    return
   }
-  for (const dir of [dataDir, tempDir]) {
-    fs.mkdirSync(dir, { recursive: true })
+  if (frame?.type !== 'ready') {
+    log(`侧车输出：${line}`)
+    return
   }
-
-  log(`拉起后端：${backendExe}`)
-  const backend = await startBackend(backendExe, dataDir)
-  log(`后端就绪：${backend.url}`)
-  startVite(webPort, backend.url, backend.token, dataDir, tempDir)
+  const url = String(frame?.ipc?.url ?? '')
+  if (!url.startsWith('ws://127.0.0.1:')) {
+    log(`侧车就绪帧的 url 不合法：${url || '(空)'}`)
+    shutdown(1)
+    return
+  }
+  backendReady = true
+  startVite(url)
 }
 
-main().catch(error => {
-  log(String(error?.message || error))
-  void shutdown(1, 'startup failed')
+function startBackend() {
+  log(`启动侧车：${backendExe}`)
+  log(`隔离数据目录：${dataDir}`)
+  log(`隔离临时目录：${tempDir}`)
+  const backendArgs = ['-data-dir', dataDir, '-token', sessionToken]
+  if (backendPort !== null) {
+    backendArgs.push('-port', String(backendPort))
+  }
+  backend = spawn(backendExe, backendArgs, {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      FW_APP_SESSION_TOKEN: sessionToken,
+      FW_APP_DATA_DIR: dataDir,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+
+  let buffer = ''
+  backend.stdout.setEncoding('utf8')
+  backend.stdout.on('data', (chunk) => {
+    buffer += chunk
+    let newlineIndex = buffer.indexOf('\n')
+    while (newlineIndex >= 0) {
+      const line = buffer.slice(0, newlineIndex).trim()
+      buffer = buffer.slice(newlineIndex + 1)
+      handleBackendLine(line)
+      newlineIndex = buffer.indexOf('\n')
+    }
+  })
+  backend.stderr.setEncoding('utf8')
+  backend.stderr.on('data', (chunk) => {
+    process.stderr.write(chunk)
+  })
+  backend.on('error', (error) => {
+    log(`侧车启动失败：${error.message}`)
+    shutdown(1)
+  })
+  backend.on('exit', (code, signal) => {
+    if (shuttingDown) return
+    if (buffer.trim()) handleBackendLine(buffer.trim())
+    log(
+      `${backendReady ? '侧车意外退出' : '侧车启动阶段退出'}（code=${code ?? 'null'}, signal=${signal ?? 'null'}）`,
+    )
+    shutdown(code && code > 0 ? code : 1)
+  })
+}
+
+process.on('SIGINT', () => {
+  log('收到 SIGINT，回收进程树')
+  shutdown(0)
 })
+process.on('SIGTERM', () => {
+  log('收到 SIGTERM，回收进程树')
+  shutdown(0)
+})
+
+try {
+  startBackend()
+} catch (error) {
+  log(String(error?.message || error))
+  shutdown(1)
+}
