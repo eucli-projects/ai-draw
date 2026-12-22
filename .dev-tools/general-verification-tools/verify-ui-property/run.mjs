@@ -242,6 +242,12 @@ async function runTogglePanel(connection, panel) {
     async () => Boolean(await evaluate(connection, isOpenExpr)),
     { timeoutMs: 15_000, intervalMs: 100 },
   )
+  await evaluate(
+    connection,
+    panel === 'settings'
+      ? `(() => { const d = Array.from(document.querySelectorAll('[role="dialog"]')).find(x => (x.textContent || '').includes('设置')); (d?.querySelector('button') || d)?.focus?.(); return true })()`
+      : `(() => { const b = Array.from(document.querySelectorAll('button')).find(x => (x.textContent || '').trim() === '关闭'); b?.focus?.(); return true })()`,
+  )
   await pressKey(connection, 'Escape')
   await waitForCondition(
     `${panel} 面板关闭`,
@@ -255,6 +261,7 @@ async function runVerification(options) {
   const { seed, steps } = options
   const reproduceCommand = `node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --seed ${seed} --steps ${steps}`
   const session = createSession('ai-draw-ui-property', { repoRoot: REPO_ROOT })
+  let harness = null
   let browser = null
   let connection = null
   let diagnostics = null
@@ -294,7 +301,7 @@ async function runVerification(options) {
     const pageUrl = `http://127.0.0.1:${webPort}/`
     report.pageUrl = pageUrl
 
-    const harness = session.spawn(
+    harness = session.spawn(
       'dev-web-harness',
       process.execPath,
       [
@@ -352,6 +359,12 @@ async function runVerification(options) {
     await setViewport(connection, 1280, 800)
     await addInitScript(connection, INIT_ERROR_CAPTURE_SCRIPT)
     await navigate(connection, pageUrl, { timeoutMs: 60_000 })
+    await waitForReady(connection)
+
+    // 首次加载后执行一次 reload，确保 Vite optimizeDeps 预构建稳定后再进入随机交互
+    diagnostics.consoleErrors.length = 0
+    diagnostics.pageErrors.length = 0
+    await reload(connection, { ignoreCache: true })
     await waitForReady(connection)
 
     const initialSnapshot = await evaluate(connection, SNAPSHOT_EXPRESSION)
@@ -449,9 +462,15 @@ async function runVerification(options) {
         process.stderr.write(`[verify-ui-property] 故障截图失败：${String(shotError?.message || shotError)}\n`)
       }
     }
+    if (harness) {
+      report.harnessStderrTail = harness.stderr().slice(-1500)
+    }
     report.finishedAt = new Date().toISOString()
     const reportPath = session.writeEvidenceJson(REPORT_NAME, report)
     process.stderr.write(`[verify-ui-property] 探索失败：${report.error}\n`)
+    if (report.harnessStderrTail) {
+      process.stderr.write(`[verify-ui-property] harness 日志尾部：\n${report.harnessStderrTail}\n`)
+    }
     process.stderr.write(`[verify-ui-property] 故障留证：${reportPath}\n`)
     process.stderr.write(`[verify-ui-property] 复现命令：${reproduceCommand}\n`)
     return 1

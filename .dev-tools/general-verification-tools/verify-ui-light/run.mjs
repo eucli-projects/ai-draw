@@ -14,7 +14,6 @@ import {
   attachPageTarget,
   captureScreenshot,
   clickByAriaLabel,
-  clickByText,
   collectDiagnostics,
   createSession,
   evaluate,
@@ -102,7 +101,8 @@ const READY_EXPRESSION = `(() => {
   const promptReady = !!document.querySelector('textarea')
   const settingsReady = !!document.querySelector('[aria-label="打开设置"]')
   const tasksReady = !!document.querySelector('[aria-label="打开任务列表"]')
-  const ready = !document.querySelector('.bootFallback') && promptReady && settingsReady && tasksReady
+  const loadingVisible = (document.body?.innerText || '').includes('加载中…')
+  const ready = !document.querySelector('.bootFallback') && !loadingVisible && promptReady && settingsReady && tasksReady
   return { ready, promptReady, settingsReady, tasksReady }
 })()`
 
@@ -166,6 +166,7 @@ async function waitForDevEndpoint(webPort, dataDir, harness) {
 
 async function runVerification(options) {
   const session = createSession('ai-draw-ui-light', { repoRoot: REPO_ROOT })
+  let harness = null
   let browser = null
   let connection = null
   let diagnostics = null
@@ -203,7 +204,7 @@ async function runVerification(options) {
     const pageUrl = `http://127.0.0.1:${webPort}/`
     report.pageUrl = pageUrl
 
-    const harness = session.spawn(
+    harness = session.spawn(
       'dev-web-harness',
       process.execPath,
       [
@@ -246,8 +247,13 @@ async function runVerification(options) {
     await setViewport(connection, 1280, 800)
     await addInitScript(connection, INIT_ERROR_CAPTURE_SCRIPT)
     await navigate(connection, pageUrl, { timeoutMs: 60_000 })
+    await waitForWorkbenchReady(connection, '首次绘图工作台就绪')
 
-    report.details.boot = await waitForWorkbenchReady(connection)
+    // 首次加载后执行一次 reload，等待 Vite optimizeDeps 预构建稳定后再开始交互
+    diagnostics.consoleErrors.length = 0
+    diagnostics.pageErrors.length = 0
+    await reload(connection, { ignoreCache: true })
+    report.details.boot = await waitForWorkbenchReady(connection, '重载后绘图工作台就绪')
     report.checks.bootReady = true
 
     // 输入提示词
@@ -256,10 +262,10 @@ async function runVerification(options) {
     if (filledValue !== marker) throw new Error(`提示词输入框写入不一致：${filledValue}`)
     report.checks.promptFilled = true
 
-    // 打开提示词收藏夹，等待初始 loadPromptLibrary 完成后再添加条目
+    // 打开提示词收藏夹，等待初始 loadPromptLibrary 完成后原子点击添加按钮
     await clickByAriaLabel(connection, '打开提示词收藏夹')
     await waitForCondition(
-      '提示词收藏夹加载完成且添加按钮就绪',
+      '提示词收藏夹加载完成并点击添加按钮',
       async () =>
         Boolean(
           await evaluate(
@@ -272,13 +278,14 @@ async function runVerification(options) {
               if (!addBtn || !addFolderBtn) return false
               const folderPaper = addFolderBtn.closest('.MuiPaper-root')
               const folderButtons = folderPaper ? folderPaper.querySelectorAll('button:not([aria-label])') : []
-              return folderButtons.length > 0
+              if (folderButtons.length === 0) return false
+              addBtn.click()
+              return true
             })()`,
           ),
         ),
       { timeoutMs: 20_000, intervalMs: 150 },
     )
-    await clickByAriaLabel(connection, '添加到当前收藏夹')
     await waitForCondition(
       '新增收藏词输入框出现',
       async () => Boolean(await evaluate(connection, `!!document.querySelector('textarea[placeholder="输入要收藏的提示词…"]')`)),
@@ -286,20 +293,21 @@ async function runVerification(options) {
     )
     await fillSelector(connection, 'textarea[placeholder="输入要收藏的提示词…"]', marker)
     await waitForCondition(
-      '添加按钮可点击',
+      '添加按钮可点击并提交',
       async () =>
         Boolean(
           await evaluate(
             connection,
             `(() => {
               const btn = Array.from(document.querySelectorAll('button')).find(b => (b.textContent || '').trim() === '添加')
-              return !!btn && !btn.disabled
+              if (!btn || btn.disabled) return false
+              btn.click()
+              return true
             })()`,
           ),
         ),
       { timeoutMs: 15_000, intervalMs: 150 },
     )
-    await clickByText(connection, 'button', '添加')
     await waitForCondition(
       '收藏词条目渲染',
       async () => Boolean(await evaluate(connection, `document.body.innerText.includes(${JSON.stringify(marker)})`)),
@@ -314,7 +322,16 @@ async function runVerification(options) {
     await clickByAriaLabel(connection, '打开提示词收藏夹')
     await waitForCondition(
       '刷新后收藏词条目持久化',
-      async () => Boolean(await evaluate(connection, `document.body.innerText.includes(${JSON.stringify(marker)})`)),
+      async () =>
+        Boolean(
+          await evaluate(
+            connection,
+            `(() => {
+              const dialog = document.querySelector('[role="dialog"]')
+              return !!dialog && !(dialog.innerText || '').includes('加载中…') && (dialog.innerText || '').includes(${JSON.stringify(marker)})
+            })()`,
+          ),
+        ),
       { timeoutMs: 15_000, intervalMs: 150 },
     )
     report.checks.persistedAfterReload = true
@@ -361,9 +378,30 @@ async function runVerification(options) {
   } catch (error) {
     keepOnFailure = true
     report.error = String(error?.message || error)
+    if (connection) {
+      try {
+        report.details.failureDom = await evaluate(
+          connection,
+          `({
+            href: location.href,
+            dialogCount: document.querySelectorAll('[role="dialog"]').length,
+            ariaLabels: Array.from(document.querySelectorAll('[aria-label]')).map(el => el.getAttribute('aria-label')).slice(0, 40),
+          })`,
+        )
+      } catch {}
+    }
+    if (harness) {
+      report.details.harnessStderrTail = harness.stderr().slice(-1500)
+    }
     report.finishedAt = new Date().toISOString()
     const reportPath = session.writeEvidenceJson(REPORT_NAME, report)
     process.stderr.write(`[verify-ui-light] 验收失败：${report.error}\n`)
+    if (report.details.failureDom) {
+      process.stderr.write(`[verify-ui-light] DOM 诊断：${JSON.stringify(report.details.failureDom)}\n`)
+    }
+    if (report.details.harnessStderrTail) {
+      process.stderr.write(`[verify-ui-light] harness 日志尾部：\n${report.details.harnessStderrTail}\n`)
+    }
     process.stderr.write(`[verify-ui-light] 留证报告：${reportPath}\n`)
     return 1
   } finally {
