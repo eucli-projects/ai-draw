@@ -256,12 +256,27 @@ async function runVerification(options) {
     if (filledValue !== marker) throw new Error(`提示词输入框写入不一致：${filledValue}`)
     report.checks.promptFilled = true
 
-    // 打开提示词收藏夹并保存一条提示词
+    // 打开提示词收藏夹，等待初始 loadPromptLibrary 完成后再添加条目
     await clickByAriaLabel(connection, '打开提示词收藏夹')
     await waitForCondition(
-      '添加到当前收藏夹按钮出现',
-      async () => Boolean(await evaluate(connection, `!!document.querySelector('[aria-label="添加到当前收藏夹"]')`)),
-      { timeoutMs: 15_000, intervalMs: 150 },
+      '提示词收藏夹加载完成且添加按钮就绪',
+      async () =>
+        Boolean(
+          await evaluate(
+            connection,
+            `(() => {
+              const dialog = document.querySelector('[role="dialog"]')
+              if (!dialog || (dialog.innerText || '').includes('加载中…')) return false
+              const addBtn = dialog.querySelector('[aria-label="添加到当前收藏夹"]')
+              const addFolderBtn = dialog.querySelector('[aria-label="新增收藏夹"]')
+              if (!addBtn || !addFolderBtn) return false
+              const folderPaper = addFolderBtn.closest('.MuiPaper-root')
+              const folderButtons = folderPaper ? folderPaper.querySelectorAll('button:not([aria-label])') : []
+              return folderButtons.length > 0
+            })()`,
+          ),
+        ),
+      { timeoutMs: 20_000, intervalMs: 150 },
     )
     await clickByAriaLabel(connection, '添加到当前收藏夹')
     await waitForCondition(

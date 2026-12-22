@@ -177,6 +177,7 @@ const READY_EXPRESSION = `(() => {
   const alertFallback = document.querySelector('.bootFallback[role="alert"]')
   if (alertFallback) return { error: String(alertFallback.innerText || '').slice(0, 600) }
   const ready = !document.querySelector('.bootFallback') &&
+    !(document.body?.innerText || '').includes('加载中…') &&
     !!document.querySelector('textarea') &&
     !!document.querySelector('[aria-label="打开设置"]') &&
     !!document.querySelector('[aria-label="打开任务列表"]')
