@@ -27,7 +27,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 | --- | --- |
 | `node scripts/run-eucli-actions.mjs --list` | 查看全部可用动作名 |
 | `node scripts/run-eucli-actions.mjs verify-static` | 静态门禁：TS/ESLint/Go Lint/Clippy + 密钥扫描 + 版本一致性 |
-| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、独立 CLI、CLI 集成、Rust、工具自测） |
+| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、独立 CLI、CLI 集成、Rust、工具与隔离底座自测） |
+| `node scripts/run-eucli-actions.mjs verify-instances` | 真机自隔离闭环：双实例隔离自检 + 测试数据 RPC 验收 + 界面快检与属性探索 + 桌面静默实机 |
 | `node scripts/run-eucli-actions.mjs package` | 正式编译并装配 Windows 商店基础成品包（zip） |
 | `node scripts/run-eucli-actions.mjs ci-status` | 查看最近 5 次云端 CI 运行状态（`gh run list --limit 5`） |
 | `node scripts/run-eucli-actions.mjs ci-watch` | 以 30 秒间隔观察云端 CI 直到结束并透传退出码（`gh run watch --interval 30 --exit-status`） |
@@ -45,8 +46,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 仓库通过 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 GitHub Actions `windows-latest` 上运行薄外壳云端验证（直接调用 `node scripts/run-eucli-actions.mjs`）：
 
-- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测、独立 CLI 集成测试与属性测试）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包，并上传 14 天构建产物）。
-- **暂留本地边界**：依赖 `eucli-inst` 租约的界面与静默实机验收（`verify-ui-fast`、`atom-inst-testdata`、`atom-desktop-silent`）暂维持本地执行，不强塞进云端 CI。
+- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测、独立 CLI 集成测试、隔离底座单测与属性测试）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances`（真机双实例自隔离自检、测试数据 RPC 验收、无头原生 CDP 界面快检与属性探索、静默桌面实机验收）→ 上传 14 天构建产物。
+- **零外部租约依赖**：全部实机验收直接由仓内零依赖隔离底座 `.dev-tools/common/localinst/` 驱动，本地与云端 CI 共享同一套入口与隔离边界。
 
 推荐日常协作流程：
 
@@ -68,4 +69,4 @@ gh pr create --base main --head feat/your-feature
 
 <!-- edm-dep: package.json @ e9c2c8273ad3 -->
 <!-- edm-dep: fw-app.json @ 7a4f3f94c433 -->
-<!-- edm-dep: eucli-run.json @ f9ccc83dd97f -->
+<!-- edm-dep: eucli-run.json @ e66768caf626 -->

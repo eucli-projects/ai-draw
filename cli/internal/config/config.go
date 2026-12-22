@@ -11,10 +11,14 @@ import (
 )
 
 const (
-	DefaultHost = "127.0.0.1"
-	DefaultPort = 18768
-	minKeyLen   = 16
-	maxKeyLen   = 256
+	DefaultHost   = "127.0.0.1"
+	DefaultPort   = 18768
+	EnvConfigPath = "FW_AIDRAW_CONFIG"
+	EnvHost       = "FW_AIDRAW_HOST"
+	EnvPort       = "FW_AIDRAW_PORT"
+	EnvKey        = "FW_AIDRAW_KEY"
+	minKeyLen     = 16
+	maxKeyLen     = 256
 )
 
 var ErrNotFound = errors.New("config file not found")
@@ -38,9 +42,11 @@ func DefaultPath() (string, error) {
 }
 
 func ResolvePath(explicit string) (string, error) {
-	trimmed := strings.TrimSpace(explicit)
-	if trimmed != "" {
+	if trimmed := strings.TrimSpace(explicit); trimmed != "" {
 		return trimmed, nil
+	}
+	if fromEnv := strings.TrimSpace(os.Getenv(EnvConfigPath)); fromEnv != "" {
+		return fromEnv, nil
 	}
 	return DefaultPath()
 }

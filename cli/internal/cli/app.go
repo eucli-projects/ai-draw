@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -143,23 +145,46 @@ func (a *App) connect(opts globalOpts) (*client.Client, error) {
 	if err != nil {
 		return nil, &envError{msg: err.Error()}
 	}
+	host, hostSet := opts.host, opts.hostSet
+	if !hostSet {
+		if v := strings.TrimSpace(os.Getenv(config.EnvHost)); v != "" {
+			host, hostSet = v, true
+		}
+	}
+	port, portSet := opts.port, opts.portSet
+	if !portSet {
+		if raw := strings.TrimSpace(os.Getenv(config.EnvPort)); raw != "" {
+			n, parseErr := strconv.Atoi(raw)
+			if parseErr != nil || n < 1 || n > 65535 {
+				return nil, &envError{msg: fmt.Sprintf("环境变量 %s 必须是 1 到 65535 之间的整数，收到 %q", config.EnvPort, raw)}
+			}
+			port, portSet = n, true
+		}
+	}
+	key, keySet := opts.key, opts.keySet
+	if !keySet {
+		if v := strings.TrimSpace(os.Getenv(config.EnvKey)); v != "" {
+			key, keySet = v, true
+		}
+	}
+
 	cfg, loadErr := config.Load(cfgPath)
 	if loadErr != nil {
-		if !opts.portSet || !opts.keySet {
+		if !portSet || !keySet {
 			return nil, &envError{
 				msg: fmt.Sprintf("未找到可用连接配置（%s）。请先在 ai-draw 的「设置 → 外部控制」中开启服务并复制 Key，然后执行：\n  fw-aidraw config set --port 18768 --key-file -", cfgPath),
 			}
 		}
 		cfg = config.Config{Host: config.DefaultHost}
 	}
-	if opts.hostSet {
-		cfg.Host = opts.host
+	if hostSet {
+		cfg.Host = host
 	}
-	if opts.portSet {
-		cfg.Port = opts.port
+	if portSet {
+		cfg.Port = port
 	}
-	if opts.keySet {
-		cfg.APIKey = opts.key
+	if keySet {
+		cfg.APIKey = key
 	}
 	validated, err := config.Validate(cfg)
 	if err != nil {

@@ -20,11 +20,11 @@ func rootHelpText() string {
 用法:
   fw-aidraw [全局选项] <命令组> <子命令> [参数...]
 
-全局选项:
-  --config <路径>       指定便携配置文件（默认 <可执行文件目录>/config.json）
-  --host <主机>         临时覆盖连接主机（默认 127.0.0.1）
-  --port <端口>         临时覆盖连接端口（默认 18768）
-  --key <Key>           临时覆盖访问 Key
+全局选项（覆盖优先级：CLI > 环境变量 FW_AIDRAW_* > 配置文件 > 默认值）:
+  --config <路径>       指定便携配置文件（Env: FW_AIDRAW_CONFIG，默认 <可执行文件目录>/config.json）
+  --host <主机>         临时覆盖连接主机（Env: FW_AIDRAW_HOST，默认 127.0.0.1）
+  --port <端口>         临时覆盖连接端口（Env: FW_AIDRAW_PORT，默认 18768）
+  --key <Key>           临时覆盖访问 Key（Env: FW_AIDRAW_KEY）
   --timeout <秒>        HTTP 请求超时秒数
   -j, --json            输出结构化 JSON
   -v, --version         输出版本号
