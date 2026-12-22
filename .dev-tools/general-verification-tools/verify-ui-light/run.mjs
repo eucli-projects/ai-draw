@@ -260,13 +260,13 @@ async function runVerification(options) {
     await clickByAriaLabel(connection, '打开提示词收藏夹')
     await waitForCondition(
       '添加到当前收藏夹按钮出现',
-      async () => Boolean(await evaluate(connection, `document.querySelector('[aria-label="添加到当前收藏夹"]')`)),
+      async () => Boolean(await evaluate(connection, `!!document.querySelector('[aria-label="添加到当前收藏夹"]')`)),
       { timeoutMs: 15_000, intervalMs: 150 },
     )
     await clickByAriaLabel(connection, '添加到当前收藏夹')
     await waitForCondition(
       '新增收藏词输入框出现',
-      async () => Boolean(await evaluate(connection, `document.querySelector('textarea[placeholder="输入要收藏的提示词…"]')`)),
+      async () => Boolean(await evaluate(connection, `!!document.querySelector('textarea[placeholder="输入要收藏的提示词…"]')`)),
       { timeoutMs: 15_000, intervalMs: 150 },
     )
     await fillSelector(connection, 'textarea[placeholder="输入要收藏的提示词…"]', marker)
