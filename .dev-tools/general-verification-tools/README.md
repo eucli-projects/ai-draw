@@ -2,7 +2,7 @@
 
 # general-verification-tools：长期验证原子
 
-本目录存放 `ai-draw` 的长期验证工具，一个工具一个子目录。全部工具可独立直调，并由仓根 `eucli-run.json` 的薄封装按动作名自由叠层：底层原子只做一件事，上层封装只做串行编排，支持任意多层嵌套。全部真机与界面验收直接基于仓内零依赖底座 `.dev-tools/common/localinst/` 与原生 CDP 驱动，本机与云端 CI 共享同一套实现。
+本目录存放 `ai-draw` 的长期验证工具，一个工具一个子目录。全部工具可独立直调，并由仓根 `eucli-run.json` 的薄封装按动作名自由叠层：底层原子只做一件事，上层封装只做串行编排，支持任意多层嵌套。全部真机与界面验收直接基于仓内零依赖底座 [`.dev-tools/common/localinst/`](../common/README.md) 与原生 CDP 驱动，本机与云端 CI 共享同一套实现。
 
 ## 原子清单
 
@@ -23,7 +23,7 @@
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性 |
-| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-cli` → `atom-test-cli-integration` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-ci-route` | 全部单测（含独立 CLI 单测与集成测试、属性测试、测试数据、密钥扫描、自隔离底座与 `ci-route` 路由器单测） |
+| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-go` → `atom-test-cli` → `atom-test-cli-integration` → `atom-test-rust` → `atom-test-property` → `atom-test-testdata` → `atom-test-secret-scan` → `atom-test-localinst` → `atom-test-ci-route` → `atom-test-dev-preview` | 全部单测（含独立 CLI 单测与集成测试、属性测试、测试数据、密钥扫描、自隔离底座、`ci-route` 与 `dev-preview` 离线单测） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 界面快检双档：确定性交互回环 + 随机属性探索 |
 | `verify-instances` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 执行真机自隔离闭环验收 |
 | `verify-instances-local` | `atom-verify-isolation` → `atom-inst-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 本机兜底与 Windows 云端 CI 实际执行的真机自隔离闭环：双实例隔离自检、测试数据真机 RPC、界面快检双档与桌面静默实机 |
@@ -33,7 +33,9 @@
 
 自隔离与真机验收动作：
 
-- `atom-test-localinst`：仓内自隔离底座（`.dev-tools/common/localinst/`）与 `verify-isolation` 的单测；
+- `atom-test-localinst`：仓内自隔离底座（[`.dev-tools/common/localinst/`](../common/README.md)）与 `verify-isolation` 的单测；
+- `atom-test-dev-preview`：本地隔离预览启动器（[`.dev-tools/dev-preview/`](../dev-preview/README.md)）离线单测；
+- `dev-preview`：一键拉起本地隔离桌面预览实例（详见 [`dev-preview/README.md`](../dev-preview/README.md)）；
 - `atom-verify-isolation`：同机双实例并发隔离、锁冲突、端口冲突与参数覆盖优先级自检；
 - `atom-test-testdata`：`eucli-testdata` 生成器单测与 `verify-testdata` 辅助断言单测；
 - `atom-inst-testdata`：仓内自隔离会话 + 真实本地侧车的测试数据端到端验收；
@@ -54,4 +56,4 @@ node scripts/run-eucli-actions.mjs verify-instances-local  # 显式本机兜底
 
 封装统一由零依赖的 `scripts/run-eucli-actions.mjs` 驱动：只按动作名读取 `eucli-run.json` 顺序执行并透传退出码，支持多层嵌套封装并通过调用栈环境变量拒绝循环引用。
 
-<!-- edm-dep: eucli-run.json @ 2dab96da8aa9 -->
+<!-- edm-dep: eucli-run.json @ aaca97daf823 -->

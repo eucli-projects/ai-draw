@@ -27,7 +27,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 | --- | --- |
 | `node scripts/run-eucli-actions.mjs --list` | 查看全部可用动作名 |
 | `node scripts/run-eucli-actions.mjs verify-static` | 静态门禁：TS/ESLint/Go Lint/Clippy + 密钥扫描 + 版本一致性 |
-| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、独立 CLI、CLI 集成、Rust、工具、`localinst` 与 `ci-route` 自测） |
+| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、独立 CLI、CLI 集成、Rust、工具、`localinst`、`ci-route` 与 `dev-preview` 自测） |
+| `node scripts/run-eucli-actions.mjs dev-preview` | 一键拉起本地隔离桌面预览实例（详情见 [`.dev-tools/dev-preview/README.md`](../.dev-tools/dev-preview/README.md)） |
 | `node scripts/run-eucli-actions.mjs verify-instances` | 默认路由到云端 CI 执行全量真机实例验收（未提交/未推送时拦截并提示） |
 | `node scripts/run-eucli-actions.mjs verify-instances-local` | 本机兜底：真机自隔离闭环（双实例隔离自检 + 测试数据 RPC 验收 + 界面快检与属性探索 + 桌面静默实机） |
 | `node scripts/run-eucli-actions.mjs package` | 正式编译并装配 Windows 商店基础成品包（zip） |
@@ -41,6 +42,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 底层 `atom-*` 原子可单独直调，上层 `verify-*` 只按动作名做自由叠层封装；真实契约与完整动作清单以 [eucli-run.json](../eucli-run.json) 为准。各组件的参数细节与产物说明由各工具自述，导航如下：
 
 - [.dev-tools：开发工具与分支适配器](../.dev-tools/README.md)
+- [dev-preview：本地隔离预览启动器](../.dev-tools/dev-preview/README.md)
+- [common：仓内自隔离与原生 CDP 共享底座](../.dev-tools/common/README.md)
 - [ci-route：默认云端 CI 路由器](../.dev-tools/ci-route/README.md)
 - [general-verification-tools：长期验证原子](../.dev-tools/general-verification-tools/README.md)
 - [eucli-testdata：测试数据生成器](../.dev-tools/eucli-testdata/README.md)
@@ -72,4 +75,4 @@ gh pr create --base main --head feat/your-feature
 
 <!-- edm-dep: package.json @ e9c2c8273ad3 -->
 <!-- edm-dep: fw-app.json @ 7a4f3f94c433 -->
-<!-- edm-dep: eucli-run.json @ 2dab96da8aa9 -->
+<!-- edm-dep: eucli-run.json @ aaca97daf823 -->
