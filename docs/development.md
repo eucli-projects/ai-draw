@@ -26,8 +26,8 @@ pnpm run apps:version:check  # 校验版本号一致性
 | 命令 | 用途 |
 | --- | --- |
 | `node scripts/run-eucli-actions.mjs --list` | 查看全部可用动作名 |
-| `node scripts/run-eucli-actions.mjs verify-static` | 静态门禁：TS/ESLint/Go Lint/Clippy + 密钥扫描 + 版本一致性 |
-| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、独立 CLI、CLI 集成、Rust、工具、`localinst`、`ci-route` 与 `dev-preview` 自测） |
+| `node scripts/run-eucli-actions.mjs verify-static` | 静态门禁：TS/ESLint/Go Lint/Clippy + 密钥扫描 + 文档一跳门禁 + 版本一致性 |
+| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（脚本、前端、Go、独立 CLI、CLI 集成、Rust、工具、文档体检、`localinst`、`ci-route` 与 `dev-preview` 自测） |
 | `node scripts/run-eucli-actions.mjs dev-preview` | 一键拉起本地隔离桌面预览实例（详情见 [`.dev-tools/dev-preview/README.md`](../.dev-tools/dev-preview/README.md)） |
 | `node scripts/run-eucli-actions.mjs verify-instances` | 默认路由到云端 CI 执行全量真机实例验收（未提交/未推送时拦截并提示） |
 | `node scripts/run-eucli-actions.mjs verify-instances-local` | 本机兜底：真机自隔离闭环（双实例隔离自检 + 测试数据 RPC 验收 + 界面快检与属性探索 + 桌面静默实机） |
@@ -52,7 +52,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 
 仓库通过 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 GitHub Actions `windows-latest` 上运行薄外壳云端验证（直接调用 `node scripts/run-eucli-actions.mjs`）：
 
-- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测、独立 CLI 集成测试、隔离底座与云端路由器单测、属性测试）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances-local`（真机双实例自隔离自检、测试数据 RPC 验收、无头原生 CDP 界面快检与属性探索、静默桌面实机验收，避免触发 `ci-route` 防递归守卫）→ 上传 14 天构建产物。
+- **云端自动执行**：`verify-static`（静态检查、密钥扫描、文档一跳门禁、版本校验）→ `verify-unit`（全量单测、独立 CLI 集成测试、文档体检、隔离底座与云端路由器单测、属性测试）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances-local`（真机双实例自隔离自检、测试数据 RPC 验收、无头原生 CDP 界面快检与属性探索、静默桌面实机验收，避免触发 `ci-route` 防递归守卫）→ 上传 14 天构建产物。同时由独立轻量工作流 [`.github/workflows/doc-check.yml`](../.github/workflows/doc-check.yml) 调用 `eucli-doc-manager` 共享可复用工作流在十余秒内完成严格文档体检（纯 `**/*.md` 文档变更自动跳过重型 `ci.yml`）。
 - **零外部租约依赖**：全部实机验收直接由仓内零依赖隔离底座 `.dev-tools/common/localinst/` 驱动，本地与云端 CI 共享同一套入口与隔离边界。
 
 推荐日常协作流程：
@@ -75,4 +75,4 @@ gh pr create --base main --head feat/your-feature
 
 <!-- edm-dep: package.json @ e9c2c8273ad3 -->
 <!-- edm-dep: fw-app.json @ 7a4f3f94c433 -->
-<!-- edm-dep: eucli-run.json @ aaca97daf823 -->
+<!-- edm-dep: eucli-run.json @ ff8592074eee -->
