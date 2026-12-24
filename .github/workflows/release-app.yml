@@ -100,7 +100,7 @@ jobs:
     needs: build
     permissions:
       contents: write
-    uses: noelle-silva/release-workflows/.github/workflows/release-fw-app.yml@main
+    uses: eucli-projects/release-workflows/.github/workflows/release-fw-app.yml@main
     with:
       artifact_name: fw-app-raw
       dry_run: ${{ inputs.dry_run }}
