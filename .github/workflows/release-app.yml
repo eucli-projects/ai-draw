@@ -1,0 +1,109 @@
+name: Release App
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run full packaging & verification without publishing'
+        type: boolean
+        required: false
+        default: false
+      force:
+        description: 'Overwrite existing release assets and same-version index snapshot'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-app-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & Package Windows App
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '^1.22.0'
+          cache-dependency-path: backend-go/go.sum
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download Go modules
+        run: go -C backend-go mod download
+
+      - name: Verify version & unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          pnpm run apps:version:check
+          pnpm run test
+          go -C backend-go test -count=1 ./...
+
+      - name: Build & package Windows raw app ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue release-raw-artifact
+          $rawOutput = node scripts/package-app.mjs
+          $jsonLine = ($rawOutput | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | Select-Object -Last 1)
+          if (-not $jsonLine) {
+            throw 'scripts/package-app.mjs produced no JSON output'
+          }
+          $result = $jsonLine | ConvertFrom-Json
+          if (-not $result.zipPath -or -not (Test-Path -LiteralPath $result.zipPath -PathType Leaf)) {
+            throw "Packaged ZIP not found at path: $($result.zipPath)"
+          }
+          New-Item -ItemType Directory -Force -Path release-raw-artifact | Out-Null
+          Copy-Item -LiteralPath $result.zipPath -Destination release-raw-artifact/
+          Get-ChildItem release-raw-artifact
+
+      - name: Upload raw app ZIP artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: fw-app-raw
+          path: release-raw-artifact/*.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Publish App Release
+    needs: build
+    permissions:
+      contents: write
+    uses: noelle-silva/release-workflows/.github/workflows/release-fw-app.yml@main
+    with:
+      artifact_name: fw-app-raw
+      dry_run: ${{ inputs.dry_run }}
+      force: ${{ inputs.force }}
+    secrets:
+      INDEX_REPO_TOKEN: ${{ secrets.INDEX_REPO_TOKEN }}
