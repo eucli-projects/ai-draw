@@ -59,4 +59,4 @@ AI 绘图 Fast Window v5 桌面应用（Tauri v2 壳 + Go sidecar 架构）。
 - **凭据说明**：本仓为组织公开仓，云端发布工作流自动继承组织级 `INDEX_REPO_TOKEN`。
 - **可选本地发布**：仅在明确要求本地执行时，使用同一套零依赖领域发布引擎（桌面应用：`node <fast-window-release-workflows>/bin/fw-release.mjs app ...`；独立 CLI：`node <eucli-cli-release-workflows>/bin/cli-release.mjs ...`），不使用已退役的旧版外部发布 CLI。
 
-<!-- edm-dep: eucli-run.json @ aaca97daf823 -->
+<!-- edm-dep: eucli-run.json @ ff8592074eee -->
