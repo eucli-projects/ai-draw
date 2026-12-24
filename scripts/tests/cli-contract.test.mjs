@@ -15,7 +15,7 @@ function readText(relPath) {
   return readFileSync(path.join(appDir, relPath), 'utf8')
 }
 
-test('fw-aidraw 发布清单符合 eucli-cli-release-protocol 严格白名单', () => {
+test('fw-aidraw 发布清单符合 Eucli CLI 发布清单严格白名单', () => {
   assert.equal(existsSync(path.join(appDir, 'eucli-cli.json')), true, '根目录缺少 eucli-cli.json')
   const manifest = readJson('eucli-cli.json')
   assert.equal(manifest.id, 'fw-aidraw')
