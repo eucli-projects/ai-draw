@@ -14,7 +14,7 @@ node .dev-tools/dev-preview/run.mjs
 node .dev-tools/dev-preview/run.mjs --preset stress-gallery --no-build
 
 # 或通过仓根动作清单直接触发
-node scripts/run-eucli-actions.mjs dev-preview
+go -C .dev-tools run ./cmd/run-actions --root .. dev-preview
 ```
 
 ## 常用参数
@@ -38,9 +38,9 @@ node scripts/run-eucli-actions.mjs dev-preview
 ## 离线自测
 
 ```powershell
-node scripts/run-eucli-actions.mjs atom-test-dev-preview
+go -C .dev-tools run ./cmd/run-actions --root .. atom-test-app-plugins
 ```
 
 <!-- edm-dep: .dev-tools/dev-preview/args.mjs @ aaca97daf823 -->
-<!-- edm-dep: .dev-tools/dev-preview/run.mjs @ aaca97daf823 -->
-<!-- edm-dep: .dev-tools/dev-preview/runner.mjs @ aaca97daf823 -->
+<!-- edm-dep: .dev-tools/dev-preview/run.mjs @ 1f23a0893a45 -->
+<!-- edm-dep: .dev-tools/dev-preview/runner.mjs @ 1f23a0893a45 -->

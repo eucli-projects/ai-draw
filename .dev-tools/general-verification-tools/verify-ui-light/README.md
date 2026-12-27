@@ -1,15 +1,15 @@
-> 归属：[长期验证原子](../README.md)
+> 归属：[应用级验证插件](../README.md)
 
 # verify-ui-light：轻量快检档界面验收
 
-在仓内自隔离会话（`.dev-tools/common/localinst/`）中拉起 Go 侧车与 Vite 开发服务器（`scripts/dev-web-harness.mjs`），用无头 Chromium/Edge 经原生 CDP 驱动真实页面完成核心交互与持久化回环，无需任何外部租约服务或 Playwright 依赖。
+在仓内自隔离会话（`.dev-tools/common/node-cdp/`）中拉起 Go 侧车与 Vite 开发服务器（`scripts/dev-web-harness.mjs`），用无头 Chromium/Edge 经原生 CDP 驱动真实页面完成核心交互与持久化回环，无需任何外部租约服务或 Playwright 依赖。
 
 ## 怎么跑
 
 ```powershell
 node .dev-tools/general-verification-tools/verify-ui-light/run.mjs
 # 或通过仓根动作清单：
-node scripts/run-eucli-actions.mjs atom-ui-light
+go -C .dev-tools run ./cmd/run-actions --root .. atom-ui-light
 ```
 
 可选参数：`--backend-exe <path>`（复用已编译的 Go 侧车；缺省现场编译到临时隔离目录）、`-h/--help`。

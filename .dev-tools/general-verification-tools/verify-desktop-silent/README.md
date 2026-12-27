@@ -1,15 +1,15 @@
-> 归属：[长期验证原子](../README.md)
+> 归属：[应用级验证插件](../README.md)
 
 # verify-desktop-silent：完整静默实机档桌面验收
 
-基于仓内零依赖底座 `.dev-tools/common/localinst/` 在临时隔离目录复制已装配桌面包，直接以 CLI 参数（`--instance`、`--data-dir`、`--cdp-port`、`--fw-launched --fw-action hide`）静默拉起真实 Tauri 客户端（`ai-draw-app.exe`）与 WebView2 远程调试端口，再通过原生 CDP 与 Win32 进程/窗口探针做真机运行时断言。
+基于仓内零依赖底座 `.dev-tools/common/node-cdp/` 在临时隔离目录复制已装配桌面包，直接以 CLI 参数（`--instance`、`--data-dir`、`--cdp-port`、`--fw-launched --fw-action hide`）静默拉起真实 Tauri 客户端（`ai-draw-app.exe`）与 WebView2 远程调试端口，再通过原生 CDP 与 Win32 进程/窗口探针做真机运行时断言。
 
 ## 怎么跑
 
 ```powershell
 node .dev-tools/general-verification-tools/verify-desktop-silent/run.mjs
 # 或通过仓根动作清单：
-node scripts/run-eucli-actions.mjs atom-desktop-silent
+go -C .dev-tools run ./cmd/run-actions --root .. atom-desktop-silent
 ```
 
 可选参数：`--app-dir <dir>`、`--build-if-missing`、`-h/--help`。默认自动探测 `dist-app/v5-windows/package` 或 `dist-app/v5-windows-dev/package`。

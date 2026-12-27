@@ -17,16 +17,16 @@ import (
 )
 
 const (
-	externalAPIListenHost       = "127.0.0.1"
-	defaultExternalControlPort  = 18768
-	externalControlConfigFile   = "externalControl.json"
-	externalAPIKeyPrefix        = "aidk_"
-	externalAPIShutdownTimeout  = 5 * time.Second
-	externalAPIMinKeyLen        = 16
-	externalAPIMaxKeyLen        = 256
-	externalAPIMaxJSONBytes     = 2 << 20
-	externalAPIMaxUploadBytes   = 32 << 20
-	externalAPIReadHeaderWait   = 10 * time.Second
+	externalAPIListenHost      = "127.0.0.1"
+	defaultExternalControlPort = 18768
+	externalControlConfigFile  = "externalControl.json"
+	externalAPIKeyPrefix       = "aidk_"
+	externalAPIShutdownTimeout = 5 * time.Second
+	externalAPIMinKeyLen       = 16
+	externalAPIMaxKeyLen       = 256
+	externalAPIMaxJSONBytes    = 2 << 20
+	externalAPIMaxUploadBytes  = 32 << 20
+	externalAPIReadHeaderWait  = 10 * time.Second
 )
 
 type externalControlSettings struct {

@@ -130,9 +130,9 @@ func consumeConnOverrideFlag(opts *globalOpts, args []string, idx int) (int, err
 }
 
 type flagSpec struct {
-	boolFlags   map[string]bool
-	multiFlags  map[string]bool
-	shortAlias  map[string]string
+	boolFlags  map[string]bool
+	multiFlags map[string]bool
+	shortAlias map[string]string
 }
 
 type parsedFlags struct {

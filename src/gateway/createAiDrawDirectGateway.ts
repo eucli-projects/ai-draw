@@ -48,7 +48,7 @@ async function pickImagesByInput(maxCount: number): Promise<AiDrawPickedImage[]>
     input.onchange = () => {
       const files = Array.from(input.files || []).slice(0, Math.max(1, maxCount || 1))
       document.body.removeChild(input)
-      Promise.all(files.map((file) => readBlobAsPickedImage(file.name || '图片', file).catch(() => null)))
+      void Promise.all(files.map((file) => readBlobAsPickedImage(file.name || '图片', file).catch(() => null)))
         .then((items) => resolve(items.filter(Boolean) as AiDrawPickedImage[]))
     }
     input.oncancel = () => {

@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, Dialog, IconButton, Typography } from '@mui/material'
 import NavigateBeforeRoundedIcon from '@mui/icons-material/NavigateBeforeRounded'
 import NavigateNextRoundedIcon from '@mui/icons-material/NavigateNextRounded'

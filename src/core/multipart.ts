@@ -1,14 +1,22 @@
 import { normalizeImageBase64 } from './images'
 
-export function encodeUtf8Bytes(input: any) {
-  const s = String(input ?? '')
-  try {
-    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s)
-  } catch {}
+function encodeUtf8Fallback(s: string) {
   const encoded = unescape(encodeURIComponent(s))
   const out = new Uint8Array(encoded.length)
   for (let i = 0; i < encoded.length; i++) out[i] = encoded.charCodeAt(i)
   return out
+}
+
+export function encodeUtf8Bytes(input: any) {
+  const s = String(input ?? '')
+  if (typeof TextEncoder !== 'undefined') {
+    try {
+      return new TextEncoder().encode(s)
+    } catch {
+      return encodeUtf8Fallback(s)
+    }
+  }
+  return encodeUtf8Fallback(s)
 }
 
 export function base64ToBytes(input: any) {
@@ -21,16 +29,7 @@ export function base64ToBytes(input: any) {
   return out
 }
 
-export function bytesToBase64(bytes: Uint8Array) {
-  if (!bytes || !bytes.length) return ''
-  if (typeof btoa !== 'function') throw new Error('btoa 不可用，无法处理二进制请求体')
-  try {
-    if (typeof TextDecoder !== 'undefined') {
-      const bin = new TextDecoder('latin1').decode(bytes)
-      return btoa(bin)
-    }
-  } catch {}
-
+function bytesToBase64Fallback(bytes: Uint8Array) {
   let bin = ''
   const chunk = 0x8000
   for (let i = 0; i < bytes.length; i += chunk) {
@@ -38,6 +37,20 @@ export function bytesToBase64(bytes: Uint8Array) {
     bin += String.fromCharCode.apply(null, Array.from(sub) as any)
   }
   return btoa(bin)
+}
+
+export function bytesToBase64(bytes: Uint8Array) {
+  if (!bytes || !bytes.length) return ''
+  if (typeof btoa !== 'function') throw new Error('btoa 不可用，无法处理二进制请求体')
+  if (typeof TextDecoder !== 'undefined') {
+    try {
+      const bin = new TextDecoder('latin1').decode(bytes)
+      return btoa(bin)
+    } catch {
+      return bytesToBase64Fallback(bytes)
+    }
+  }
+  return bytesToBase64Fallback(bytes)
 }
 
 export function concatBytes(chunks: Array<Uint8Array | null | undefined>) {
