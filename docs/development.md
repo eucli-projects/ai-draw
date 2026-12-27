@@ -74,4 +74,4 @@ gh run watch --interval 30 --exit-status                     # 或运行 ci-watc
 
 <!-- edm-dep: package.json @ e9c2c8273ad3 -->
 <!-- edm-dep: fw-app.json @ 7a4f3f94c433 -->
-<!-- edm-dep: eucli-run.json @ ff8592074eee -->
+<!-- edm-dep: eucli-run.json @ 1f23a0893a45 -->
