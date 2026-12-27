@@ -16,6 +16,24 @@ type UseLazyListLimitArgs = {
   attachRetryMs?: number
 }
 
+function disconnectObserverSafely(observer: IntersectionObserver): boolean {
+  try {
+    observer.disconnect()
+    return true
+  } catch {
+    return false
+  }
+}
+
+function observeSentinelSafely(observer: IntersectionObserver, sentinel: Element): boolean {
+  try {
+    observer.observe(sentinel)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Lazy-increase a list limit using IntersectionObserver, with scroll/poll fallback.
  *
@@ -73,23 +91,20 @@ export function useLazyListLimit(args: UseLazyListLimitArgs) {
         if (!hit) return
         if (done) return
         done = true
-        try {
-          observer.disconnect()
-        } catch {}
+        disconnectObserverSafely(observer)
         setLimit((n) => Math.min(Math.max(0, n) + step, totalNow))
       },
       { root: root || null, rootMargin, threshold: 0 },
     )
 
-    try {
-      observer.observe(sentinel)
-    } catch {}
+    if (!observeSentinelSafely(observer, sentinel)) {
+      disconnectObserverSafely(observer)
+      return
+    }
 
     return () => {
       done = true
-      try {
-        observer.disconnect()
-      } catch {}
+      disconnectObserverSafely(observer)
     }
   }, [enabled, total, limit, step, rootMargin, rootRef, sentinelRef, setLimit])
 
@@ -98,12 +113,12 @@ export function useLazyListLimit(args: UseLazyListLimitArgs) {
     if (!enabled) return
 
     let disposed = false
-    let timer: any = null
-    let poller: any = null
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let poller: ReturnType<typeof setInterval> | null = null
     let el: HTMLDivElement | null = null
 
     const maybeLoadMore = () => {
-      if (!el) return
+      if (!el || !el.isConnected) return
 
       const totalNow = Math.max(0, totalRef.current)
       const limitNow = Math.max(0, limitRef.current)
@@ -132,55 +147,38 @@ export function useLazyListLimit(args: UseLazyListLimitArgs) {
       el = next
 
       const onScroll = () => {
-        try {
-          maybeLoadMore()
-        } catch {}
+        maybeLoadMore()
       }
 
       el.addEventListener('scroll', onScroll, { passive: true })
 
       // Some environments may have unreliable scroll events.
-      poller = setInterval(() => {
-        try {
-          maybeLoadMore()
-        } catch {}
-      }, pollIntervalMs)
+      poller = setInterval(maybeLoadMore, pollIntervalMs)
 
       // If the first page doesn't create a scrollbar, keep filling.
-      try {
-        maybeLoadMore()
-      } catch {}
+      maybeLoadMore()
 
       return () => {
         el?.removeEventListener('scroll', onScroll)
         if (poller) {
-          try {
-            clearInterval(poller)
-          } catch {}
+          clearInterval(poller)
           poller = null
         }
       }
     }
 
-    let detach: null | (() => void) = null
-    detach = attach() || null
+    const detach = attach() || null
 
     return () => {
       disposed = true
       if (timer) {
-        try {
-          clearTimeout(timer)
-        } catch {}
+        clearTimeout(timer)
       }
       if (poller) {
-        try {
-          clearInterval(poller)
-        } catch {}
+        clearInterval(poller)
       }
       if (detach) {
-        try {
-          detach()
-        } catch {}
+        detach()
       }
     }
   }, [enabled, rootRef, setLimit, pollIntervalMs, attachRetryMs])

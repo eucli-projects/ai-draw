@@ -23,6 +23,7 @@ const (
 	comfyDefaultTimeoutSec = 300
 	comfyPingTimeout       = 8 * time.Second
 	comfyObjectInfoTimeout = 20 * time.Second
+	comfyInterruptTimeout  = 3 * time.Second
 	comfyPollInterval      = 1200 * time.Millisecond
 )
 
@@ -668,7 +669,7 @@ func (p *comfyUIProvider) downloadOneViewImage(ctx context.Context, baseURL stri
 }
 
 func (p *comfyUIProvider) bestEffortInterrupt(baseURL string, apiKey string, promptID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), comfyInterruptTimeout)
 	defer cancel()
 
 	intReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/interrupt", bytes.NewReader([]byte(`{}`)))

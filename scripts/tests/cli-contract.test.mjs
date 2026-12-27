@@ -55,8 +55,11 @@ test('构建、静态门禁、验证编排与忽略规则已完整接入 fw-aidr
   assert.match(String(runManifest.actions['verify-unit']), /atom-test-cli/)
   assert.match(String(runManifest.actions['verify-unit']), /atom-test-cli-integration/)
 
-  const staticLint = readText('.dev-tools/general-verification-tools/verify-static-lint/run.mjs')
-  assert.match(staticLint, /CLI_DIR|cli/)
+  assert.ok(Object.hasOwn(runManifest.actions, 'atom-static-lint'), '缺少 atom-static-lint 动作')
+  assert.match(String(runManifest.actions['atom-static-lint']), /verify-static-lint/)
+
+  const staticLint = readText('.dev-tools/cmd/verify-static-lint/main.go')
+  assert.match(staticLint, /discoverGoModules|go\.mod/)
   assert.match(staticLint, /golangci-lint/)
 
   const gitignore = readText('.gitignore')

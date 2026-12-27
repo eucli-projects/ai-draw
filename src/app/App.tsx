@@ -246,7 +246,7 @@ export function App() {
       }
     }
 
-    boot()
+    void boot()
     return () => {
       disposed = true
       if (unlisten) unlisten()

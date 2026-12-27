@@ -118,6 +118,7 @@ export default tseslint.config(
       'cli/**',
       '.tmp/**',
       'scripts/**',
+      '.dev-tools/**',
     ],
   },
   {
@@ -143,9 +144,21 @@ export default tseslint.config(
           caughtErrorsIgnorePattern: '^_',
         },
       ],
-      // 存量空 catch 都是“尽力而为”的吞错点（剪贴板、指针捕获、可选清理等），
-      // 逐个补注释只会制造噪声；保留 no-empty 拦截非 catch 空块。
-      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-empty': ['error', { allowEmptyCatch: false }],
+    },
+  },
+  // 类型感知严格规则（覆盖全部 tsconfig.json 纳入编译的源码）。
+  {
+    files: SOURCE_FILES,
+    ignores: ['src/backend/**'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
     },
   },
   // 未登记在历史清单中的文件：三条治理规则全部硬拦截。

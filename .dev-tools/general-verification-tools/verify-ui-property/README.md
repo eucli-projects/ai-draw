@@ -1,8 +1,8 @@
-> 归属：[长期验证原子](../README.md)
+> 归属：[应用级验证插件](../README.md)
 
 # verify-ui-property：界面级随机属性探索
 
-在仓内自隔离会话（`.dev-tools/common/localinst/`）中拉起 Go 侧车与 Vite 开发服务器（`scripts/dev-web-harness.mjs`），以确定性 Mulberry32 伪随机序列驱动无头 Chromium/Edge（原生 CDP）连续执行界面动作，并在每一步后校验硬不变量。
+在仓内自隔离会话（`.dev-tools/common/node-cdp/`）中拉起 Go 侧车与 Vite 开发服务器（`scripts/dev-web-harness.mjs`），以确定性 Mulberry32 伪随机序列驱动无头 Chromium/Edge（原生 CDP）连续执行界面动作，并在每一步后校验硬不变量。
 
 ## 怎么跑
 
@@ -11,7 +11,7 @@ node .dev-tools/general-verification-tools/verify-ui-property/run.mjs
 # 指定种子与步数复现：
 node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --seed 20261210 --steps 24
 # 或通过仓根动作清单：
-node scripts/run-eucli-actions.mjs atom-ui-property
+go -C .dev-tools run ./cmd/run-actions --root .. atom-ui-property
 ```
 
 可选参数：`--seed <safeInt>`、`--steps <1..500>`、`--backend-exe <path>`、`-h/--help`。
