@@ -42,4 +42,4 @@ go -C .dev-tools run ./cmd/run-actions --root .. verify-instances        # 默�
 go -C .dev-tools run ./cmd/run-actions --root .. verify-instances-local  # 显式本机兜底
 ```
 
-<!-- edm-dep: eucli-run.json @ 1f23a0893a45 -->
+<!-- edm-dep: eucli-run.json @ fca205c193a2 -->
