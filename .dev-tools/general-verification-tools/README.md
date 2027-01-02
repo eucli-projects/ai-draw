@@ -21,7 +21,8 @@
 
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
-| `verify-static` | `atom-static-lint` → `atom-app-lint` → `atom-secret-scan` → `atom-doc-check` → `atom-verify-ssot` → `atom-verify-lint-baseline` → `atom-verify-timeout-baseline` → `atom-test-system` → `atom-version-check` | 全栈静态检查、密钥扫描、文档一跳门禁、SSOT/Lint/超时基线、测试体系元自检与版本一致性 |
+| `verify-static-readonly` | 并行 `atom-static-lint`、`atom-secret-scan`、`atom-doc-check`、`atom-verify-ssot`、`atom-verify-lint-baseline`、`atom-verify-timeout-baseline`、`atom-verify-testdata-static`、`atom-test-system`、`atom-version-check` | 全栈只读静态门禁、密钥扫描、文档一跳门禁、四颗通用基线原子、元自检与版本一致性 |
+| `verify-static` | `verify-static-readonly` → `atom-app-lint` | 先并行只读静态门禁，再串行执行前端与 Rust Lint |
 | `verify-unit` | `atom-test-devtools` → `atom-test-go` → `atom-test-cli` → `atom-test-cli-integration` → `atom-test-rust` → `atom-test-build` → `atom-test-unit` → `atom-test-property` → `atom-test-app-plugins` | 全部单测（含 Go 治理底座、Go 侧车、独立 CLI 单测与集成测试、Rust、前端单测与属性测试及全部应用插件离线单测） |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 界面快检双档：确定性交互回环 + 随机属性探索 |
 | `verify-fast` | `verify-static` → `verify-unit` | 本地快速全检：全栈静态治理门禁 + 全部单测与集成/属性测试 |
@@ -42,4 +43,4 @@ go -C .dev-tools run ./cmd/run-actions --root .. verify-instances        # 默�
 go -C .dev-tools run ./cmd/run-actions --root .. verify-instances-local  # 显式本机兜底
 ```
 
-<!-- edm-dep: eucli-run.json @ 90817a91ae23 -->
+<!-- edm-dep: eucli-run.json @ de02e65483c8 -->
