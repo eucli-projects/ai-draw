@@ -26,7 +26,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 | 命令 | 用途 |
 | --- | --- |
 | `go -C .dev-tools run ./cmd/run-actions --root .. --list` | 查看全部可用动作名 |
-| `go -C .dev-tools run ./cmd/run-actions --root .. verify-static` | 静态门禁：Go/TS/ESLint/Rust 静态检查 + 密钥扫描 + 文档一跳门禁 + SSOT/Lint/超时基线 + 测试体系元自检 + 版本一致性 |
+| `go -C .dev-tools run ./cmd/run-actions --root .. verify-static` | 静态门禁：先并行执行只读门禁 `verify-static-readonly`（Go Lint、密钥扫描、文档一跳门禁、SSOT/Lint/超时/`verify-testdata --static` 四颗基线原子、测试体系元自检与版本一致性），再串行执行前端/Rust Lint（`atom-app-lint`） |
 | `go -C .dev-tools run ./cmd/run-actions --root .. verify-unit` | 全量单测与属性测试（Go 治理底座、Go 侧车、独立 CLI 单测与集成测试、Rust、前端单测/属性测试及全部应用插件离线单测） |
 | `go -C .dev-tools run ./cmd/run-actions --root .. verify-fast` | 本地快速全检：`verify-static` → `verify-unit` |
 | `go -C .dev-tools run ./cmd/run-actions --root .. dev-preview` | 一键拉起本地隔离桌面预览实例（详情见 [`.dev-tools/dev-preview/README.md`](../.dev-tools/dev-preview/README.md)） |
@@ -35,6 +35,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 | `go -C .dev-tools run ./cmd/run-actions --root .. package` | 正式编译并装配 Windows 商店基础成品包（zip） |
 | `go -C .dev-tools run ./cmd/run-actions --root .. ci-status` | 查看最近 5 次云端 CI 运行状态（`gh run list --limit 5`） |
 | `go -C .dev-tools run ./cmd/run-actions --root .. ci-watch` | 以 30 秒间隔观察云端 CI 直到结束并透传退出码（`gh run watch --interval 30 --exit-status`） |
+| `go -C .dev-tools run ./cmd/run-actions --root .. ci-logs-sync` | 增量同步最近 100 次云端测试与发版运行日志及耗时索引（单仓落 `.ci-logs/`，多分支开发空间落外层 `runtime/ci-logs/`） |
 | `eucli-run run ai-draw verify-all` | 默认路由到云端 CI 执行整仓全量验收（复用已有结果或按 30 秒间隔接管） |
 | `eucli-run run ai-draw verify-all-local` | 本机兜底：整仓全量验收（`verify-static` → `verify-unit` → `verify-instances-local`） |
 | `eucli-run run ai-draw testdata-list` | 查看业务测试数据生成器预设与主题清单 |
@@ -45,6 +46,7 @@ pnpm run apps:version:check  # 校验版本号一致性
 - [dev-preview：本地隔离预览启动器](../.dev-tools/dev-preview/README.md)
 - [common：纯 Go 公共底座与原生 CDP 共享支撑](../.dev-tools/common/README.md)
 - [ci-route：默认云端 CI 路由器](../.dev-tools/cmd/ci-route/README.md)
+- [ci-logs：云端运行日志 100 次滚动归档工具](../.dev-tools/cmd/ci-logs/README.md)
 - [general-verification-tools：应用级验证插件原子](../.dev-tools/general-verification-tools/README.md)
 - [eucli-testdata：业务测试数据生成器](../.dev-tools/eucli-testdata/README.md)
 
